@@ -359,7 +359,7 @@ async function startMirrorForDevice(device, opts = {}) {
     const child = spawn(SCRCPY_BIN, args, {
       cwd: SCRCPY_DIR || undefined,
       detached: true,
-      windowsHide: true,
+      windowsHide: false,
       stdio: ['ignore', 'ignore', 'pipe'],
     });
 
