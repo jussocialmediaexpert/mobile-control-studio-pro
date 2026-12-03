@@ -292,11 +292,17 @@ const QUALITY_PRESETS = {
   'sd540': { maxSize: 540, bitRate: '1M', maxFps: 24 },
 };
 
+function killScrcpyBySerialAsync(serial) {
+  return new Promise((resolve) => {
+    if (!serial) return resolve();
+    const safe = String(serial).replace(/'/g, "''");
+    const ps = `Get-CimInstance Win32_Process -Filter "Name='scrcpy.exe'" | Where-Object { $_.CommandLine -like '*-s ${safe}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+    execFile('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { timeout: 4000, windowsHide: true }, () => resolve());
+  });
+}
+
 function killScrcpyBySerial(serial) {
-  if (!serial) return;
-  const safe = String(serial).replace(/'/g, "''");
-  const ps = `Get-CimInstance Win32_Process -Filter "Name='scrcpy.exe'" | Where-Object { $_.CommandLine -like '*-s ${safe}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
-  execFile('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { windowsHide: true }, () => {});
+  killScrcpyBySerialAsync(serial);
 }
 
 function killAllScrcpy() {
@@ -319,19 +325,22 @@ function getRunningScrcpySerials() {
   });
 }
 
-function startMirrorForDevice(device, opts = {}) {
+async function startMirrorForDevice(device, opts = {}) {
   const serial = pickSerial(device, opts.connectionMode || 'auto');
-  if (!serial) return false;
+  if (!serial) return { ok: false, error: 'Device offline' };
 
-  if (mirrors.has(device.key)) {
-    killScrcpyBySerial(mirrors.get(device.key).serial);
-    mirrors.delete(device.key);
-  }
+  // Always kill any existing/zombie scrcpy for this serial first and wait for clean exit
+  const oldSerial = mirrors.has(device.key) ? mirrors.get(device.key).serial : null;
+  await killScrcpyBySerialAsync(serial);
+  if (oldSerial && oldSerial !== serial) await killScrcpyBySerialAsync(oldSerial);
+  mirrors.delete(device.key);
+  await new Promise((r) => setTimeout(r, 250));
 
   const q = QUALITY_PRESETS[opts.quality || 'hd1080'] || QUALITY_PRESETS.hd1080;
   const args = [
     '-s', serial,
     '--stay-awake',
+    '--no-audio',
     '--window-title', device.displayName,
     '-m', String(q.maxSize),
     '-b', q.bitRate,
@@ -343,21 +352,46 @@ function startMirrorForDevice(device, opts = {}) {
   if (typeof opts.width === 'number') args.push('--window-width', String(Math.round(opts.width)));
   if (typeof opts.height === 'number') args.push('--window-height', String(Math.round(opts.height)));
 
-  // Use official scrcpy-noconsole.vbs via wscript.exe: ZERO black console window, 100% visible phone screen!
-  mirrors.set(device.key, { serial });
-  if (SCRCPY_NOCONSOLE_VBS && fs.existsSync(SCRCPY_NOCONSOLE_VBS)) {
-    const child = spawn('wscript.exe', [SCRCPY_NOCONSOLE_VBS, ...args], {
-      cwd: SCRCPY_DIR,
+  // Spawn scrcpy.exe directly (no fragile VBS wrapper), hide console only, keep SDL2 phone window 100% visible!
+  return new Promise((resolve) => {
+    let errBuf = '';
+    let settled = false;
+    const child = spawn(SCRCPY_BIN, args, {
+      cwd: SCRCPY_DIR || undefined,
       detached: true,
       windowsHide: true,
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
     });
-    child.unref();
-  } else {
-    const child = spawn(SCRCPY_BIN, args, { detached: true, windowsHide: false, stdio: 'ignore' });
-    child.unref();
-  }
-  return true;
+
+    if (child.stderr) {
+      child.stderr.on('data', (c) => { errBuf += c.toString(); });
+    }
+
+    child.on('error', (err) => {
+      if (!settled) {
+        settled = true;
+        resolve({ ok: false, error: err.message });
+      }
+    });
+
+    child.on('exit', (code) => {
+      mirrors.delete(device.key);
+      if (!settled) {
+        settled = true;
+        resolve({ ok: false, error: (errBuf || `scrcpy exited with code ${code}`).trim().slice(0, 200) });
+      }
+    });
+
+    setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        mirrors.set(device.key, { serial, pid: child.pid });
+        if (child.stderr) child.stderr.destroy();
+        child.unref();
+        resolve({ ok: true });
+      }
+    }, 900);
+  });
 }
 
 function stopMirrorByKey(key) {
@@ -370,10 +404,10 @@ function stopMirrorByKey(key) {
   return false;
 }
 
-function tileStart(devices, opts) {
+async function tileStart(devices, opts) {
   const screen = cachedScreens[opts.screenId || 0] || cachedScreens[0];
   const count = devices.length;
-  if (!count) return 0;
+  if (!count) return { launched: 0, errors: [] };
 
   let perLine = parseInt(opts.perLine, 10);
   if (!perLine || isNaN(perLine)) {
@@ -387,20 +421,21 @@ function tileStart(devices, opts) {
   const tileH = Math.min(maxH, 760);
   const tileW = Math.min(maxW, Math.round(tileH * 0.47));
 
-  let launched = 0;
-  devices.forEach((dev, idx) => {
+  const results = await Promise.all(devices.map((dev, idx) => {
     const col = idx % perLine;
     const row = Math.floor(idx / perLine);
-    const ok = startMirrorForDevice(dev, {
+    return startMirrorForDevice(dev, {
       ...opts,
       x: screen.x + gap + col * (tileW + gap),
       y: screen.y + gap + row * (tileH + gap),
       width: tileW,
       height: tileH,
     });
-    if (ok) launched++;
-  });
-  return launched;
+  }));
+
+  const launched = results.filter((r) => r.ok).length;
+  const errors = results.filter((r) => !r.ok).map((r) => r.error);
+  return { launched, errors };
 }
 
 function readJsonBody(req) {
@@ -437,8 +472,11 @@ const server = http.createServer(async (req, res) => {
       const fleet = await listFleet();
       const targetKeys = body.all ? null : new Set(body.keys || []);
       const targets = fleet.filter((d) => d.online && (!targetKeys || targetKeys.has(d.key)));
-      const count = tileStart(targets, body);
-      return sendJson(res, 200, { ok: true, count, message: `Started ${count} display(s)` });
+      const { launched, errors } = await tileStart(targets, body);
+      if (launched === 0 && errors.length) {
+        return sendJson(res, 500, { ok: false, error: errors[0] });
+      }
+      return sendJson(res, 200, { ok: true, count: launched, message: `Started ${launched} display(s)` });
     }
 
     if (pathname === '/api/display/stop' && req.method === 'POST') {
