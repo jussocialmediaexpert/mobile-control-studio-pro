@@ -1,0 +1,1713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mobile Control Studio Pro</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="icon" type="image/png" sizes="256x256" href="/icon-256.png" />
+  <link rel="shortcut icon" href="/icon.ico" />
+  <style>
+    :root {
+      --bg: #09090b;
+      --surface: rgba(24, 24, 27, 0.76);
+      --surface-solid: #141417;
+      --surface-2: rgba(39, 39, 42, 0.52);
+      --surface-hover: rgba(63, 63, 70, 0.55);
+      --selected: rgba(10, 132, 255, 0.13);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+      --text: #f5f5f7;
+      --text-2: #a1a1aa;
+      --muted: #71717a;
+
+      --blue: #0a84ff;
+      --green: #30d158;
+      --purple: #bf5af2;
+      --orange: #ff9f0a;
+      --red: #ff453a;
+      --teal: #64d2ff;
+      --pink: #ff375f;
+
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', Inter, sans-serif;
+      --mono: 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      background:
+        radial-gradient(650px 280px at 12% -12%, rgba(10, 132, 255, 0.14), transparent 65%),
+        radial-gradient(520px 260px at 92% -10%, rgba(191, 90, 242, 0.10), transparent 65%),
+        var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+      font-size: 13px;
+    }
+
+    /* Ultra-clean thin Apple scrollbar (only inside fleet list if 10+ devices) */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+
+    /* Master Zero-Scroll Viewport Shell */
+    .app-shell {
+      height: 100vh;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(6px, 1vh, 10px);
+      padding: clamp(8px, 1.2vh, 14px) clamp(10px, 1.5vw, 18px);
+      overflow: hidden;
+    }
+
+    /* Glass Card Primitive */
+    .glass {
+      background: var(--surface);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--highlight), 0 8px 24px rgba(0, 0, 0, 0.32);
+    }
+
+    /* 1. Top Header + Inline KPI Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(145deg, #0a84ff 0%, #5e5ce6 100%);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 14px rgba(10, 132, 255, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      flex-shrink: 0;
+    }
+
+    .brand-meta {
+      min-width: 0;
+    }
+
+    .brand-meta h1 {
+      font-size: clamp(14px, 1.5vw, 16.5px);
+      font-weight: 650;
+      letter-spacing: -0.025em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .pro-badge {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 2px 6px;
+      border-radius: 99px;
+      background: rgba(10, 132, 255, 0.16);
+      color: var(--teal);
+      border: 1px solid rgba(100, 210, 255, 0.28);
+    }
+
+    .brand-meta p {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Compact Apple KPI Strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(68px, 1fr));
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 5px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      box-shadow: var(--highlight);
+      min-width: 0;
+    }
+
+    .kpi-label {
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-val {
+      font-size: clamp(14px, 1.6vw, 17px);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+
+    .kpi.blue .kpi-val { color: var(--blue); }
+    .kpi.green .kpi-val { color: var(--green); }
+    .kpi.purple .kpi-val { color: var(--purple); }
+    .kpi.orange .kpi-val { color: var(--orange); }
+
+    /* 2. Adaptive Control Bar */
+    .controls {
+      padding: 8px 10px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(185px, 1.45fr);
+      gap: 6px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .ctrl-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .ctrl-item label {
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding-left: 2px;
+    }
+
+    select, input[type="text"] {
+      width: 100%;
+      min-width: 0;
+      background: rgba(9, 9, 11, 0.72);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 5px 8px;
+      font-size: 11.5px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    select:focus, input[type="text"]:focus {
+      border-color: var(--blue);
+      background: rgba(10, 132, 255, 0.06);
+    }
+
+    .ip-box {
+      display: flex;
+      gap: 5px;
+      align-items: flex-end;
+      min-width: 0;
+    }
+
+    .ip-box .ctrl-item { flex: 1; }
+
+    /* 3. Adaptive Fleet Stage (Fills exact remaining space — never overflows page) */
+    .fleet-stage {
+      flex: 1 1 0;
+      min-height: 82px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .fleet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-2);
+      flex-shrink: 0;
+    }
+
+    .fleet-scroll {
+      flex: 1 1 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    /* Desktop Table View */
+    table.fleet-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    table.fleet-table th {
+      position: sticky;
+      top: 0;
+      background: #141418;
+      text-align: left;
+      padding: 7px 10px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    table.fleet-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+      font-size: 12px;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+
+    table.fleet-table tbody tr {
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+
+    table.fleet-table tbody tr:hover { background: rgba(255, 255, 255, 0.035); }
+    table.fleet-table tbody tr.selected { background: var(--selected); }
+
+    /* Compact Card View (Auto-activated when window shrinks < 820px) */
+    .fleet-cards {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+    }
+
+    .dev-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .dev-card:hover { background: rgba(255, 255, 255, 0.055); }
+    .dev-card.selected {
+      background: var(--selected);
+      border-color: rgba(10, 132, 255, 0.45);
+    }
+
+    .dev-card-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .dev-card-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .dev-card-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dev-card-sub {
+      font-size: 10.5px;
+      font-family: var(--mono);
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dev-card-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-2);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .chip.green { background: rgba(48, 209, 88, 0.14); color: var(--green); border-color: rgba(48, 209, 88, 0.28); }
+    .chip.blue { background: rgba(10, 132, 255, 0.14); color: var(--teal); border-color: rgba(10, 132, 255, 0.28); }
+    .chip.purple { background: rgba(191, 90, 242, 0.15); color: #d8b4fe; border-color: rgba(191, 90, 242, 0.3); }
+    .chip.orange { background: rgba(255, 159, 10, 0.14); color: var(--orange); border-color: rgba(255, 159, 10, 0.28); }
+    .chip.red { background: rgba(255, 69, 58, 0.14); color: var(--red); border-color: rgba(255, 69, 58, 0.28); }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    .dot.pulse { animation: pulse 1.8s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--blue);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* 4. Adaptive Command Dock (Zero Clipping at ANY Width!) */
+    .dock {
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .dock-group {
+      display: grid;
+      grid-template-columns: 64px 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .dock-title {
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+      gap: 5px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 550;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background 0.14s, border-color 0.14s, transform 0.08s;
+      box-shadow: var(--highlight);
+    }
+
+    .btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+
+    .btn-blue { background: rgba(10, 132, 255, 0.18); border-color: rgba(10, 132, 255, 0.36); color: #60a5fa; }
+    .btn-blue:hover { background: rgba(10, 132, 255, 0.28); color: #fff; }
+
+    .btn-solid-blue { background: var(--blue); border-color: rgba(255,255,255,0.18); color: #fff; }
+    .btn-solid-blue:hover { background: #2692ff; }
+
+    .btn-green { background: rgba(48, 209, 88, 0.16); border-color: rgba(48, 209, 88, 0.34); color: #4ade80; }
+    .btn-green:hover { background: rgba(48, 209, 88, 0.26); color: #fff; }
+
+    .btn-red { background: rgba(255, 69, 58, 0.15); border-color: rgba(255, 69, 58, 0.32); color: #fb7185; }
+    .btn-red:hover { background: rgba(255, 69, 58, 0.26); color: #fff; }
+
+    .btn-purple { background: rgba(191, 90, 242, 0.16); border-color: rgba(191, 90, 242, 0.34); color: #d8b4fe; }
+    .btn-purple:hover { background: rgba(191, 90, 242, 0.26); color: #fff; }
+
+    .btn-orange { background: rgba(255, 159, 10, 0.15); border-color: rgba(255, 159, 10, 0.32); color: #fbbf24; }
+    .btn-orange:hover { background: rgba(255, 159, 10, 0.25); color: #fff; }
+
+    .btn-teal { background: rgba(100, 210, 255, 0.14); border-color: rgba(100, 210, 255, 0.32); color: var(--teal); }
+    .btn-teal:hover { background: rgba(100, 210, 255, 0.24); color: #fff; }
+
+    .btn-pink { background: rgba(255, 55, 95, 0.15); border-color: rgba(255, 55, 95, 0.32); color: #fda4af; }
+    .btn-pink:hover { background: rgba(255, 55, 95, 0.25); color: #fff; }
+
+    /* 5. Ultra-Clean Status Footer */
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 2px 4px;
+      font-size: 11px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .status-text {
+      color: var(--text-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: right;
+    }
+
+    .status-text.err { color: var(--red); }
+
+    /* Apple Toast */
+    #toast {
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      background: rgba(28, 28, 30, 0.94);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border-strong);
+      border-left: 3px solid var(--blue);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      transform: translateY(16px);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      max-width: min(360px, 88vw);
+      z-index: 999;
+    }
+
+    #toast.show { transform: translateY(0); opacity: 1; }
+
+    /* Apple macOS Sheet Modals */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(10px);
+      display: none;
+      place-items: center;
+      z-index: 900;
+      padding: 12px;
+    }
+
+    .modal-bg.open { display: grid; }
+
+    .modal {
+      width: min(480px, 96vw);
+      max-height: 92vh;
+      overflow-y: auto;
+      background: #141418;
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), var(--highlight);
+    }
+
+    .modal h3 { font-size: 15px; font-weight: 650; letter-spacing: -0.02em; }
+    .modal p { font-size: 12px; color: var(--text-2); line-height: 1.45; }
+    .modal code { font-family: var(--mono); background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; font-size: 11px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+    .mono { font-family: var(--mono); color: var(--text-2); font-size: 11.5px; }
+
+    /* Responsive Auto-Optimization Breakpoints */
+    @media (max-width: 820px) {
+      .topbar { flex-direction: column; align-items: stretch; gap: 6px; }
+      .kpi-strip { width: 100%; }
+      .controls {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .ip-box { grid-column: 1 / -1; }
+      table.fleet-table { display: none; }
+      .fleet-cards { display: flex; }
+    }
+
+    @media (max-width: 560px) {
+      .app-shell { padding: 7px 8px; gap: 6px; }
+      .brand-icon { width: 28px; height: 28px; border-radius: 7px; }
+      .brand-meta p { display: none; }
+      .kpi { padding: 4px 7px; }
+      .kpi-val { font-size: 14px; }
+      .controls { padding: 6px 8px; gap: 5px; }
+      .dock { padding: 6px 8px; gap: 5px; }
+      .dock-group { grid-template-columns: 1fr; gap: 3px; }
+      .dock-title { font-size: 9px; padding-left: 2px; }
+      .btn-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+      .btn { padding: 5px 4px; font-size: 10.5px; gap: 3px; }
+      .btn svg { width: 11px; height: 11px; }
+      .footer { font-size: 10px; }
+    }
+
+    @media (max-height: 700px) {
+      .app-shell { gap: 5px; padding: 6px 10px; }
+      .controls { padding: 5px 8px; }
+      .dock { padding: 5px 8px; gap: 4px; }
+      .btn { padding: 4px 6px; font-size: 10.5px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 1. Header + KPIs -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" style="background:none;box-shadow:none;padding:0">
+          <img src="/icon.svg" alt="Mobile Control Studio Pro" style="width:100%;height:100%;display:block;border-radius:9px" />
+        </div>
+        <div class="brand-meta">
+          <h1>Mobile Control Studio <span class="pro-badge">PRO</span></h1>
+          <p>ADB &amp; scrcpy Multi-Device Command Center</p>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi blue">
+          <span class="kpi-label">Devices</span>
+          <span class="kpi-val" id="kpiTotal">0</span>
+        </div>
+        <div class="kpi green">
+          <span class="kpi-label">Online</span>
+          <span class="kpi-val" id="kpiOnline">0</span>
+        </div>
+        <div class="kpi purple">
+          <span class="kpi-label">Live</span>
+          <span class="kpi-val" id="kpiLive">0</span>
+        </div>
+        <div class="kpi orange">
+          <span class="kpi-label">Battery</span>
+          <span class="kpi-val" id="kpiBat">—</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. Adaptive Control Strip -->
+    <section class="glass controls">
+      <div class="ctrl-item">
+        <label>Connection</label>
+        <select id="connMode">
+          <option value="auto">Auto (USB/Wi-Fi)</option>
+          <option value="usb">USB Only</option>
+          <option value="wifi">Wi-Fi Only</option>
+        </select>
+      </div>
+      <div class="ctrl-item">
+        <label>Display On</label>
+        <select id="displayOn">
+          <option value="0">Screen 1 [Primary]</option>
+        </select>
+      </div>
+      <div class="ctrl-item">
+        <label>Per Line</label>
+        <select id="perLine">
+          <option value="auto">Auto Grid</option>
+          <option value="2">2 / row</option>
+          <option value="3">3 / row</option>
+          <option value="4">4 / row</option>
+          <option value="5">5 / row</option>
+        </select>
+      </div>
+      <div class="ctrl-item">
+        <label>Quality</label>
+        <select id="quality">
+          <option value="hd1080">1080p (3M)</option>
+          <option value="ultra">1440p (8M)</option>
+          <option value="hd720">720p (2M)</option>
+          <option value="sd540">540p (1M)</option>
+        </select>
+      </div>
+      <div class="ip-box">
+        <div class="ctrl-item">
+          <label>Wireless / Tailscale IP</label>
+          <input type="text" id="manualIp" placeholder="192.168.1.x:5555 or 100.x:5555" onkeydown="if(event.key==='Enter')connectManualIp()" />
+        </div>
+        <button class="btn btn-purple" style="height:27px;padding:0 10px" onclick="connectManualIp()">+ Connect</button>
+      </div>
+    </section>
+
+    <!-- 3. Adaptive Fleet Stage (Table on wide, Zero-Scroll Cards on narrow) -->
+    <section class="glass fleet-stage">
+      <div class="fleet-header">
+        <span>Connected Fleet</span>
+        <span id="selCountBadge" style="color:var(--blue)">0 selected</span>
+      </div>
+      <div class="fleet-scroll">
+        <table class="fleet-table">
+          <thead>
+            <tr>
+              <th style="width:32px"></th>
+              <th>Device</th>
+              <th>OS</th>
+              <th>USB</th>
+              <th>Wi-Fi</th>
+              <th>Battery</th>
+              <th>RAM</th>
+              <th>Storage</th>
+              <th>Display</th>
+              <th style="text-align:right">Quick</th>
+            </tr>
+          </thead>
+          <tbody id="fleetBody">
+            <tr><td colspan="10" style="text-align:center;padding:28px;color:var(--muted)">Scanning connected Android devices...</td></tr>
+          </tbody>
+        </table>
+        <div id="fleetCards" class="fleet-cards"></div>
+      </div>
+    </section>
+
+    <!-- 4. Adaptive Command Dock -->
+    <section class="glass dock">
+      <div class="dock-group">
+        <span class="dock-title">Display</span>
+        <div class="btn-grid">
+          <button class="btn" onclick="selectAll()" title="Select All">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            All
+          </button>
+          <button class="btn" onclick="clearSelection()" title="Clear Selection">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+            Clear
+          </button>
+          <button class="btn btn-green" onclick="startSelected()" title="Start Selected">
+            <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            Start
+          </button>
+          <button class="btn btn-red" onclick="stopSelected()" title="Stop Selected">
+            <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+            Stop
+          </button>
+          <button class="btn btn-blue" onclick="startAllOnline()" title="Start All Online">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            Start All
+          </button>
+          <button class="btn btn-red" onclick="stopAll()" title="Stop All">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+            Stop All
+          </button>
+          <button class="btn" onclick="refreshFleet()" title="Refresh Devices">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Sync
+          </button>
+        </div>
+      </div>
+
+      <div class="dock-group">
+        <span class="dock-title">Pro Tools</span>
+        <div class="btn-grid">
+          <button class="btn btn-purple" onclick="linkWifi()" title="Link USB Phone to Wi-Fi ADB">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+            Wi-Fi
+          </button>
+          <button class="btn btn-orange" onclick="runProTool('mute_all')" title="Mute All Devices">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            Mute
+          </button>
+          <button class="btn" onclick="runProTool('screens_off')" title="Screens Off">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+            Sleep
+          </button>
+          <button class="btn" onclick="runProTool('dark_mode')" title="Toggle Dark Mode">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            Dark
+          </button>
+          <button class="btn" onclick="runProTool('wake_unlock')" title="Wake & Unlock">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+            Wake
+          </button>
+          <button class="btn btn-teal" onclick="openPushModal()" title="Push File / Video">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            Push
+          </button>
+          <button class="btn btn-pink" onclick="runProTool('fix_fb_crash')" title="Fix Facebook Crash">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            Fix FB
+          </button>
+          <button class="btn btn-solid-blue" onclick="openFbClonerModal()" title="App Cloner Pro">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="11" y="11" width="10" height="10" rx="2"/></svg>
+            Cloner
+          </button>
+          <button class="btn btn-green" onclick="openStorageModal()" title="Phone Storage Analyzer, File Explorer & Cache Cleaner">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+            Storage
+          </button>
+        </div>
+      </div>
+
+      <div class="dock-group">
+        <span class="dock-title">Quick Apps</span>
+        <div class="btn-grid">
+          <button class="btn" onclick="launchApp('com.google.android.youtube', 'YouTube')">
+            <svg viewBox="0 0 24 24" fill="#ff453a"><path d="M23 7s-.2-1.6-.9-2.3c-.9-.9-1.9-.9-2.4-1C16.4 3.5 12 3.5 12 3.5s-4.4 0-7.7.2c-.5.1-1.5.1-2.4 1C1.2 5.4 1 7 1 7S.8 8.9.8 10.8v1.8c0 1.9.2 3.8.2 3.8s.2 1.6.9 2.3c.9.9 2.1.9 2.6 1 1.9.2 7.5.2 7.5.2s4.4 0 7.7-.2c.5-.1 1.5-.1 2.4-1 .7-.7.9-2.3.9-2.3s.2-1.9.2-3.8v-1.8C23.2 8.9 23 7 23 7zM9.7 14.8V8.4l6.2 3.2-6.2 3.2z"/></svg>
+            YouTube
+          </button>
+          <button class="btn" onclick="launchApp('com.google.android.apps.youtube.creator', 'YT Studio')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#ff375f" stroke-width="2"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><polygon points="10 9 16 12 10 15 10 9" fill="#ff375f"/></svg>
+            Studio
+          </button>
+          <button class="btn" onclick="launchApp('com.facebook.katana', 'Facebook')">
+            <svg viewBox="0 0 24 24" fill="#0a84ff"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
+            FB
+          </button>
+          <button class="btn" onclick="launchApp('com.instagram.android', 'Instagram')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#ff375f" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
+            Insta
+          </button>
+          <button class="btn" onclick="launchApp('com.android.chrome', 'Chrome')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#64d2ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>
+            Chrome
+          </button>
+          <button class="btn" onclick="takeScreenshot()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#30d158" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            Shot
+          </button>
+          <button class="btn" onclick="viewAccounts()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#bf5af2" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            Gmail
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Status Footer -->
+    <footer class="footer">
+      <span class="sync-pill">
+        <span class="dot pulse" style="color:var(--green)"></span>
+        <span id="updatedAt">Live Sync</span>
+      </span>
+      <span id="statusText" class="status-text">Ready</span>
+    </footer>
+  </div>
+
+  <div id="toast"></div>
+
+  <!-- Push File Modal -->
+  <div class="modal-bg" id="pushModal" onclick="this.classList.remove('open')">
+    <div class="modal" onclick="event.stopPropagation()">
+      <h3>Push File / Video to Devices</h3>
+      <p>PC file path paste karein (e.g. <code>D:\Videos\reel.mp4</code>) — phone ke <code>/sdcard/Download/</code> folder mein push aur gallery mein scan ho jayega.</p>
+      <input type="text" id="pushPathInput" placeholder="D:\Videos\reel.mp4" />
+      <div class="modal-actions">
+        <button class="btn" onclick="document.getElementById('pushModal').classList.remove('open')">Cancel</button>
+        <button class="btn btn-solid-blue" onclick="confirmPush()">Push Now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screenshot Modal -->
+  <div class="modal-bg" id="shotModal" onclick="this.classList.remove('open')">
+    <div class="modal" style="width:min(400px,94vw)" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3 id="shotTitle">Screenshot</h3>
+        <button class="btn" style="padding:4px 10px" onclick="document.getElementById('shotModal').classList.remove('open')">Close</button>
+      </div>
+      <img id="shotImg" src="" alt="Screenshot" style="max-height:70vh;width:100%;object-fit:contain;border-radius:10px;border:1px solid var(--border)" />
+    </div>
+  </div>
+
+  <!-- Accounts Modal -->
+  <div class="modal-bg" id="accModal" onclick="this.classList.remove('open')">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3 id="accTitle">Logged-In Gmail Accounts</h3>
+        <button class="btn" style="padding:4px 10px" onclick="document.getElementById('accModal').classList.remove('open')">Close</button>
+      </div>
+      <div id="accList" style="max-height:55vh;overflow:auto;display:flex;flex-direction:column;gap:6px;font-family:var(--mono);font-size:12px"></div>
+    </div>
+  </div>
+
+  <!-- App Cloner Pro Modal -->
+  <div class="modal-bg" id="fbClonerModal" onclick="this.classList.remove('open')">
+    <div class="modal" style="width:min(740px,96vw)" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <div>
+          <h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            App Cloner Pro
+            <span id="fbToolchainBadge" class="pro-badge">Checking SDK...</span>
+          </h3>
+          <p style="margin-top:2px">Phone apps ke real standalone native APK clones banayein (real icon + badge + separate package ID).</p>
+        </div>
+        <button class="btn" style="padding:4px 10px" onclick="document.getElementById('fbClonerModal').classList.remove('open')">Close</button>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <button class="btn btn-solid-blue" id="tabNativeBtn" onclick="switchClonerTab('native')">Native APK Cloner</button>
+        <button class="btn" id="tabWebBtn" onclick="switchClonerTab('web')">Fast FB / Web Clones</button>
+      </div>
+
+      <div id="nativeClonerPane" style="display:flex;flex-direction:column;gap:8px">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;background:rgba(9,9,11,0.7);border:1px solid var(--border);border-radius:10px;padding:10px">
+          <div style="display:flex;flex-direction:column;gap:4px;grid-column:1 / -1">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Phone App</label>
+              <button class="btn btn-purple" style="padding:2px 8px;font-size:10.5px" onclick="loadPhoneAppsForCloner()">Load Phone Apps</button>
+            </div>
+            <select id="nativePhonePkg" onchange="autoFillNativeName()">
+              <option value="">-- Click "Load Phone Apps" --</option>
+            </select>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;grid-column:1 / -1">
+            <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">OR Local PC APK Path</label>
+            <input type="text" id="nativeLocalApk" placeholder="D:\path\to\app.apk (optional)" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Clone Name</label>
+            <input type="text" id="nativeNamePrefix" value="MyApp" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Start #</label>
+            <input type="text" id="nativeStartNum" value="1" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Count (1–10)</label>
+            <input type="text" id="nativeCount" value="2" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Badge Color</label>
+            <input type="color" id="nativeBadgeColor" value="#0a84ff" style="width:42px;height:28px;padding:2px;border:1px solid var(--border-strong);border-radius:6px;background:#09090b;cursor:pointer" />
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-blue" id="btnBuildNative" onclick="buildNativeClones(false)">Clone APK(s)</button>
+            <button class="btn btn-green" id="btnBuildInstallNative" onclick="buildNativeClones(true)">Clone &amp; Install</button>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-purple" onclick="installAllBuiltApks()">Install All</button>
+            <button class="btn" onclick="openApkFolder()">Folder</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="webClonerPane" style="display:none;flex-direction:column;gap:8px">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;background:rgba(9,9,11,0.7);border:1px solid var(--border);border-radius:10px;padding:10px">
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Prefix</label>
+            <input type="text" id="fbPrefix" value="FB" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Start #</label>
+            <input type="text" id="fbStartNum" value="1" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Count</label>
+            <input type="text" id="fbCount" value="1" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Mode</label>
+            <select id="fbMode" onchange="document.getElementById('fbCustomUrlWrap').style.display=this.value==='custom'?'flex':'none'">
+              <option value="mobile">Mobile FB</option>
+              <option value="lite">Ultra Lite</option>
+              <option value="desktop">Desktop FB</option>
+              <option value="custom">Custom URL</option>
+            </select>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Color</label>
+            <div style="display:flex;align-items:center;gap:6px">
+              <input type="color" id="fbColor" value="#1877F2" style="width:34px;height:28px;padding:2px;border:1px solid var(--border-strong);border-radius:6px;background:#09090b;cursor:pointer" />
+              <label style="font-size:11px;color:var(--text-2);display:flex;align-items:center;gap:4px"><input type="checkbox" id="fbAutoColors" checked /> Auto</label>
+            </div>
+          </div>
+          <div id="fbCustomUrlWrap" style="display:none;flex-direction:column;gap:4px;grid-column:1 / -1">
+            <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Custom URL</label>
+            <input type="text" id="fbCustomUrl" placeholder="https://m.facebook.com" />
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between">
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-blue" id="btnBuildFb" onclick="buildFbClones(false)">Build APK(s)</button>
+            <button class="btn btn-green" id="btnBuildInstallFb" onclick="buildFbClones(true)">Build &amp; Install</button>
+          </div>
+          <button class="btn" onclick="openApkFolder()">Folder</button>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:11.5px;font-weight:600;color:var(--text-2)">Built APKs (<span id="fbApkCount">0</span>)</span>
+          <span id="fbBuildStatus" style="font-size:11px;color:var(--muted)"></span>
+        </div>
+        <div id="fbApkList" style="max-height:28vh;overflow:auto;display:flex;flex-direction:column;gap:5px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Apple Storage Analyzer, File Explorer & Cache Cleaner Modal -->
+  <div class="modal-bg" id="storageModal" onclick="this.classList.remove('open')">
+    <div class="modal" style="width:min(760px,96vw)" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <div>
+          <h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            Storage &amp; File Manager
+            <span id="stDeviceBadge" class="pro-badge">Scanning...</span>
+          </h3>
+          <p style="margin-top:2px">Storage breakdown, bade files, leftover APKs, full File Explorer &amp; safe Cache Cleaner.</p>
+        </div>
+        <button class="btn" style="padding:4px 10px" onclick="document.getElementById('storageModal').classList.remove('open')">Close</button>
+      </div>
+
+      <!-- Visual Apple Storage Bar -->
+      <div style="background:rgba(9,9,11,0.75);border:1px solid var(--border);border-radius:11px;padding:11px 12px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:12px">
+          <span style="font-weight:600;color:var(--text)" id="stUsageText">Analyzing storage...</span>
+          <span class="mono" id="stFreeText" style="color:var(--green)">—</span>
+        </div>
+        <div style="height:8px;border-radius:99px;background:rgba(255,255,255,0.08);overflow:hidden">
+          <div id="stUsageBar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--blue),var(--purple));border-radius:99px;transition:width 0.35s"></div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-green" onclick="cleanStorage('trim_cache')">Clean All App Cache (Safe)</button>
+            <button class="btn btn-orange" onclick="cleanStorage('clean_apks')" id="btnCleanApks">Clean Leftover APKs</button>
+          </div>
+          <button class="btn" onclick="analyzeStorage()">Rescan</button>
+        </div>
+      </div>
+
+      <!-- 3 Tabs -->
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+        <button class="btn btn-solid-blue" id="stTabAnalyzer" onclick="switchStorageTab('analyzer')">Analyzer &amp; Big Files</button>
+        <button class="btn" id="stTabJunk" onclick="switchStorageTab('junk')">Junk &amp; APKs</button>
+        <button class="btn" id="stTabExplorer" onclick="switchStorageTab('explorer')">File Explorer</button>
+      </div>
+
+      <!-- Tab 1: Analyzer -->
+      <div id="stPaneAnalyzer" style="display:flex;flex-direction:column;gap:10px;max-height:46vh;overflow-y:auto">
+        <div>
+          <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;margin-bottom:5px">Top Folders (/sdcard)</div>
+          <div id="stFolderList" style="display:flex;flex-direction:column;gap:5px"></div>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;margin-bottom:5px">Largest Files (&gt; 30 MB)</div>
+          <div id="stLargeList" style="display:flex;flex-direction:column;gap:5px"></div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Junk & APKs -->
+      <div id="stPaneJunk" style="display:none;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto">
+        <div id="stJunkSummary" style="font-size:12px;color:var(--text-2);background:#09090b;border:1px solid var(--border);border-radius:9px;padding:9px 11px"></div>
+        <div id="stApkJunkList" style="display:flex;flex-direction:column;gap:5px"></div>
+      </div>
+
+      <!-- Tab 3: File Explorer -->
+      <div id="stPaneExplorer" style="display:none;flex-direction:column;gap:7px;max-height:46vh;overflow-y:auto">
+        <div style="display:flex;align-items:center;gap:6px">
+          <button class="btn" style="padding:4px 9px" onclick="explorerGoUp()">↑ Up</button>
+          <button class="btn" style="padding:4px 9px" onclick="loadExplorer('/sdcard')">Home</button>
+          <span id="stCurPath" class="mono" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 8px;background:#09090b;border:1px solid var(--border);border-radius:7px">/sdcard</span>
+        </div>
+        <div id="stExplorerList" style="display:flex;flex-direction:column;gap:4px"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let fleet = [];
+    const selectedKeys = new Set();
+    let builtFbApks = [];
+
+    function notify(msg, isErr = false) {
+      const st = document.getElementById('statusText');
+      st.textContent = msg;
+      st.className = isErr ? 'status-text err' : 'status-text';
+
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.borderLeftColor = isErr ? 'var(--red)' : 'var(--blue)';
+      t.classList.add('show');
+      clearTimeout(window._t);
+      window._t = setTimeout(() => t.classList.remove('show'), 3400);
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    function getDisplayOpts() {
+      return {
+        connectionMode: document.getElementById('connMode').value,
+        screenId: parseInt(document.getElementById('displayOn').value, 10) || 0,
+        perLine: document.getElementById('perLine').value,
+        quality: document.getElementById('quality').value,
+      };
+    }
+
+    function renderFleet(data) {
+      fleet = data.devices || [];
+
+      const dispSel = document.getElementById('displayOn');
+      if (data.screens && data.screens.length && dispSel.options.length !== data.screens.length) {
+        dispSel.innerHTML = data.screens.map(s => `<option value="${s.id}">${s.label}</option>`).join('');
+      }
+
+      const online = fleet.filter(d => d.online);
+      const live = fleet.filter(d => d.display === 'Live');
+      const bats = online.map(d => d.battery).filter(b => typeof b === 'number');
+      const avgBat = bats.length ? Math.round(bats.reduce((a, b) => a + b, 0) / bats.length) + '%' : '—';
+
+      document.getElementById('kpiTotal').textContent = fleet.length;
+      document.getElementById('kpiOnline').textContent = online.length;
+      document.getElementById('kpiLive').textContent = live.length;
+      document.getElementById('kpiBat').textContent = avgBat;
+      document.getElementById('updatedAt').textContent = `Synced ${new Date().toLocaleTimeString()}`;
+
+      if (fleet.length === 1 && selectedKeys.size === 0) selectedKeys.add(fleet[0].key);
+      document.getElementById('selCountBadge').textContent = `${selectedKeys.size} selected`;
+
+      const tbody = document.getElementById('fleetBody');
+      const cards = document.getElementById('fleetCards');
+
+      if (!fleet.length) {
+        const emptyMsg = 'No Android devices connected. Plug in via USB (USB Debugging ON) or connect a Wi-Fi / Tailscale IP above.';
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:28px;color:var(--muted)">${emptyMsg}</td></tr>`;
+        cards.innerHTML = `<div style="text-align:center;padding:20px 12px;color:var(--muted);font-size:12px;line-height:1.45">${emptyMsg}</div>`;
+        return;
+      }
+
+      tbody.innerHTML = fleet.map(d => {
+        const isSel = selectedKeys.has(d.key);
+        const isLive = d.display === 'Live';
+        const batCls = d.battery !== null ? (d.battery < 20 ? 'red' : d.battery < 45 ? 'orange' : 'green') : '';
+
+        return `
+          <tr class="${isSel ? 'selected' : ''}" onclick="toggleRow('${d.key}')">
+            <td><input type="checkbox" ${isSel ? 'checked' : ''} onclick="event.stopPropagation();toggleRow('${d.key}')" /></td>
+            <td>
+              <div style="font-weight:600;color:var(--text)">${d.displayName}</div>
+              <div class="mono" style="font-size:10.5px">${d.key}</div>
+            </td>
+            <td class="mono">${d.android}</td>
+            <td>${d.usbState === 'Online' ? '<span class="chip green"><span class="dot"></span>Online</span>' : `<span class="chip">${d.usbState}</span>`}</td>
+            <td>${d.wifiState === 'Online' ? `<span class="chip purple">${d.wifiSerial}</span>` : (d.detectedWifiIp ? `<span class="chip">${d.detectedWifiIp}</span>` : '<span class="chip">Offline</span>')}</td>
+            <td>${d.battery !== null ? `<span class="chip ${batCls}">${d.battery}%${d.charging ? '⚡' : ''}</span>` : '<span class="mono">—</span>'}</td>
+            <td class="mono">${d.ram}</td>
+            <td class="mono">${d.storage}</td>
+            <td>${isLive ? '<span class="chip blue"><span class="dot pulse"></span>Live</span>' : '<span class="chip">Idle</span>'}</td>
+            <td style="text-align:right">
+              ${d.online
+                ? (isLive
+                    ? `<button class="btn btn-red" style="padding:3px 9px;font-size:11px" onclick="event.stopPropagation();stopSingle('${d.key}')">Stop</button>`
+                    : `<button class="btn btn-blue" style="padding:3px 9px;font-size:11px" onclick="event.stopPropagation();startSingle('${d.key}')">Mirror</button>`)
+                : '<span class="mono">—</span>'}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      cards.innerHTML = fleet.map(d => {
+        const isSel = selectedKeys.has(d.key);
+        const isLive = d.display === 'Live';
+        const batCls = d.battery !== null ? (d.battery < 20 ? 'red' : d.battery < 45 ? 'orange' : 'green') : '';
+        return `
+          <div class="dev-card ${isSel ? 'selected' : ''}" onclick="toggleRow('${d.key}')">
+            <div class="dev-card-top">
+              <input type="checkbox" ${isSel ? 'checked' : ''} onclick="event.stopPropagation();toggleRow('${d.key}')" />
+              <div class="dev-card-info">
+                <div class="dev-card-name">${d.displayName}</div>
+                <div class="dev-card-sub">${d.key} · Android ${d.android}</div>
+              </div>
+              ${d.online
+                ? (isLive
+                    ? `<button class="btn btn-red" style="padding:4px 10px;font-size:11px;flex-shrink:0" onclick="event.stopPropagation();stopSingle('${d.key}')">Stop</button>`
+                    : `<button class="btn btn-solid-blue" style="padding:4px 10px;font-size:11px;flex-shrink:0" onclick="event.stopPropagation();startSingle('${d.key}')">Mirror</button>`)
+                : ''}
+            </div>
+            <div class="dev-card-chips">
+              ${d.usbState === 'Online' ? '<span class="chip green"><span class="dot"></span>USB</span>' : ''}
+              ${d.wifiState === 'Online' ? `<span class="chip purple">Wi-Fi</span>` : ''}
+              ${d.battery !== null ? `<span class="chip ${batCls}">${d.battery}%${d.charging ? '⚡' : ''}</span>` : ''}
+              <span class="chip">RAM ${d.ram}</span>
+              <span class="chip">Disk ${d.storage}</span>
+              ${isLive ? '<span class="chip blue"><span class="dot pulse"></span>Live</span>' : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleRow(key) {
+      if (selectedKeys.has(key)) selectedKeys.delete(key);
+      else selectedKeys.add(key);
+      renderFleet({ devices: fleet });
+    }
+
+    function selectAll() { fleet.forEach(d => selectedKeys.add(d.key)); renderFleet({ devices: fleet }); }
+    function clearSelection() { selectedKeys.clear(); renderFleet({ devices: fleet }); }
+
+    async function refreshFleet() {
+      try { renderFleet(await api('/api/fleet')); } catch (e) { notify(e.message, true); }
+    }
+
+    async function startSingle(key) {
+      try {
+        const r = await api('/api/display/start', { method: 'POST', body: JSON.stringify({ keys: [key], ...getDisplayOpts() }) });
+        notify(r.message);
+        setTimeout(refreshFleet, 700);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function stopSingle(key) {
+      try {
+        const r = await api('/api/display/stop', { method: 'POST', body: JSON.stringify({ keys: [key] }) });
+        notify(r.message);
+        refreshFleet();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function startSelected() {
+      if (!selectedKeys.size) return notify('Select at least one device first.', true);
+      try {
+        const r = await api('/api/display/start', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys), ...getDisplayOpts() }) });
+        notify(r.message);
+        setTimeout(refreshFleet, 700);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function stopSelected() {
+      if (!selectedKeys.size) return notify('Select at least one device first.', true);
+      try {
+        const r = await api('/api/display/stop', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys) }) });
+        notify(r.message);
+        refreshFleet();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function startAllOnline() {
+      try {
+        const r = await api('/api/display/start', { method: 'POST', body: JSON.stringify({ all: true, ...getDisplayOpts() }) });
+        notify(r.message);
+        setTimeout(refreshFleet, 700);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function stopAll() {
+      try {
+        const r = await api('/api/display/stop', { method: 'POST', body: JSON.stringify({ all: true }) });
+        notify(r.message);
+        refreshFleet();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function linkWifi() {
+      notify('Linking selected USB device(s) to Wi-Fi ADB...');
+      try {
+        const r = await api('/api/tools/link-wifi', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys) }) });
+        notify(r.message);
+        refreshFleet();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function connectManualIp() {
+      const address = document.getElementById('manualIp').value.trim();
+      if (!address) return notify('Enter IP:5555 first', true);
+      notify(`Connecting to ${address}...`);
+      try {
+        const r = await api('/api/tools/connect-ip', { method: 'POST', body: JSON.stringify({ address }) });
+        notify(r.message);
+        document.getElementById('manualIp').value = '';
+        refreshFleet();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function runProTool(action, value = '') {
+      notify(`Running ${action}...`);
+      try {
+        const r = await api('/api/tools/pro', { method: 'POST', body: JSON.stringify({ action, keys: Array.from(selectedKeys), value }) });
+        notify(r.message);
+        refreshFleet();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    function openPushModal() {
+      document.getElementById('pushModal').classList.add('open');
+      document.getElementById('pushPathInput').focus();
+    }
+
+    async function confirmPush() {
+      const val = document.getElementById('pushPathInput').value.trim();
+      if (!val) return notify('Enter a PC file path first', true);
+      document.getElementById('pushModal').classList.remove('open');
+      await runProTool('push_file', val);
+    }
+
+    async function launchApp(pkg, label) {
+      notify(`Opening ${label}...`);
+      try {
+        const r = await api('/api/tools/pro', { method: 'POST', body: JSON.stringify({ action: 'launch_app', keys: Array.from(selectedKeys), value: pkg }) });
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function takeScreenshot() {
+      notify('Capturing screenshot...');
+      try {
+        const r = await api('/api/tools/pro', { method: 'POST', body: JSON.stringify({ action: 'screenshot', keys: Array.from(selectedKeys) }) });
+        document.getElementById('shotTitle').textContent = `Screenshot · ${r.device}`;
+        document.getElementById('shotImg').src = r.url;
+        document.getElementById('shotModal').classList.add('open');
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function viewAccounts() {
+      notify('Loading Google accounts...');
+      try {
+        const r = await api('/api/tools/pro', { method: 'POST', body: JSON.stringify({ action: 'get_accounts', keys: Array.from(selectedKeys) }) });
+        document.getElementById('accTitle').textContent = `Gmail Accounts (${r.accounts.length}) · ${r.device}`;
+        document.getElementById('accList').innerHTML = r.accounts.length
+          ? r.accounts.map((a, i) => `<div style="padding:7px 10px;background:#09090b;border:1px solid var(--border);border-radius:8px">${i + 1}. ${a}</div>`).join('')
+          : '<div style="color:var(--muted)">No Google accounts found.</div>';
+        document.getElementById('accModal').classList.add('open');
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function openFbClonerModal() {
+      document.getElementById('fbClonerModal').classList.add('open');
+      await refreshFbClones();
+      loadPhoneAppsForCloner();
+    }
+
+    function switchClonerTab(tab) {
+      const isNative = tab === 'native';
+      document.getElementById('nativeClonerPane').style.display = isNative ? 'flex' : 'none';
+      document.getElementById('webClonerPane').style.display = isNative ? 'none' : 'flex';
+      document.getElementById('tabNativeBtn').className = isNative ? 'btn btn-solid-blue' : 'btn';
+      document.getElementById('tabWebBtn').className = isNative ? 'btn' : 'btn btn-solid-blue';
+    }
+
+    async function loadPhoneAppsForCloner() {
+      const sel = document.getElementById('nativePhonePkg');
+      sel.innerHTML = '<option value="">Loading installed apps...</option>';
+      try {
+        const r = await api('/api/native-cloner/phone-apps', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys) }),
+        });
+        sel.innerHTML = '<option value="">-- Select app (' + r.packages.length + ' found) --</option>'
+          + r.packages.map((p) => `<option value="${p}">${p}</option>`).join('');
+      } catch (e) {
+        sel.innerHTML = `<option value="">(${e.message})</option>`;
+      }
+    }
+
+    function autoFillNativeName() {
+      const pkg = document.getElementById('nativePhonePkg').value;
+      if (!pkg) return;
+      const last = pkg.split('.').pop() || 'App';
+      document.getElementById('nativeNamePrefix').value = last.charAt(0).toUpperCase() + last.slice(1);
+    }
+
+    async function refreshFbClones() {
+      try {
+        const data = await api('/api/fb-clones');
+        builtFbApks = data.apks || [];
+        const tc = data.toolchain || {};
+        const badge = document.getElementById('fbToolchainBadge');
+        if (tc.ready) {
+          badge.textContent = `SDK ${tc.apiLevel} · Ready`;
+          badge.style.color = 'var(--green)';
+          badge.style.borderColor = 'rgba(48,209,88,0.35)';
+          badge.style.background = 'rgba(48,209,88,0.14)';
+        } else {
+          badge.textContent = 'SDK Missing';
+          badge.style.color = 'var(--red)';
+        }
+        renderFbApkList();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    function renderFbApkList() {
+      document.getElementById('fbApkCount').textContent = builtFbApks.length;
+      const el = document.getElementById('fbApkList');
+      if (!builtFbApks.length) {
+        el.innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted);background:#09090b;border:1px solid var(--border);border-radius:8px;font-size:12px">No built clone APKs yet.</div>';
+        return;
+      }
+      el.innerHTML = builtFbApks.map((a) => {
+        const kb = Math.max(1, Math.round((a.sizeBytes || 0) / 1024));
+        const col = a.color || '#0a84ff';
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:#09090b;border:1px solid var(--border);border-radius:9px">
+            <div style="display:flex;align-items:center;gap:9px;min-width:0">
+              <div style="width:30px;height:30px;border-radius:8px;background:${col};display:grid;place-items:center;color:#fff;font-weight:700;font-size:13px;position:relative;flex-shrink:0">
+                ${(a.appName || 'A').charAt(0).toUpperCase()}
+                ${a.badge ? `<span style="position:absolute;right:-3px;bottom:-3px;min-width:14px;height:14px;padding:0 3px;border-radius:99px;background:#fff;color:#09090b;font-size:9px;font-weight:800;display:grid;place-items:center">${a.badge}</span>` : ''}
+              </div>
+              <div style="min-width:0">
+                <div style="font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.appName} <span style="font-size:10.5px;color:var(--muted);font-weight:400">(${kb > 1024 ? (kb/1024).toFixed(1)+' MB' : kb+' KB'})</span></div>
+                <div style="font-size:10.5px;font-family:var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.packageName}</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:4px;flex-shrink:0">
+              <button class="btn btn-green" style="padding:3px 8px;font-size:11px" onclick="installFbApk(['${a.fileName}'])">Install</button>
+              <button class="btn btn-blue" style="padding:3px 8px;font-size:11px" onclick="launchFbClone('${a.packageName}')">Open</button>
+              <button class="btn btn-red" style="padding:3px 7px;font-size:11px" onclick="deleteFbApk('${a.fileName}')">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function buildNativeClones(andInstall) {
+      const packageName = document.getElementById('nativePhonePkg').value;
+      const localApkPath = document.getElementById('nativeLocalApk').value.trim();
+      const namePrefix = document.getElementById('nativeNamePrefix').value.trim() || 'App';
+      const startNum = parseInt(document.getElementById('nativeStartNum').value, 10) || 1;
+      const count = Math.max(1, Math.min(parseInt(document.getElementById('nativeCount').value, 10) || 1, 10));
+      const badgeColor = document.getElementById('nativeBadgeColor').value;
+
+      if (!packageName && !localApkPath) return notify('Select a phone app or enter a PC APK path.', true);
+
+      const st = document.getElementById('fbBuildStatus');
+      const b1 = document.getElementById('btnBuildNative');
+      const b2 = document.getElementById('btnBuildInstallNative');
+      b1.disabled = b2.disabled = true;
+      st.textContent = `Cloning ${count} native APK(s)...`;
+      notify(`Cloning ${count} native APK(s)...`);
+
+      try {
+        const r = await api('/api/native-cloner/clone', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys), packageName, localApkPath, namePrefix, startNum, count, badgeColor }),
+        });
+        builtFbApks = r.apks || [];
+        renderFbApkList();
+        st.textContent = r.message;
+        notify(r.message);
+        if (andInstall && r.built && r.built.length) await installFbApk(r.built.map((x) => x.fileName));
+      } catch (e) {
+        st.textContent = 'Clone failed';
+        notify(e.message, true);
+      } finally {
+        b1.disabled = b2.disabled = false;
+      }
+    }
+
+    async function buildFbClones(andInstall) {
+      const prefix = document.getElementById('fbPrefix').value.trim() || 'FB';
+      const startNum = parseInt(document.getElementById('fbStartNum').value, 10) || 1;
+      const count = Math.max(1, Math.min(parseInt(document.getElementById('fbCount').value, 10) || 1, 20));
+      const mode = document.getElementById('fbMode').value;
+      const customUrl = document.getElementById('fbCustomUrl').value.trim();
+      const color = document.getElementById('fbColor').value;
+      const autoColors = document.getElementById('fbAutoColors').checked;
+
+      const st = document.getElementById('fbBuildStatus');
+      const b1 = document.getElementById('btnBuildFb');
+      const b2 = document.getElementById('btnBuildInstallFb');
+      b1.disabled = b2.disabled = true;
+      st.textContent = `Building ${count} APK(s)...`;
+
+      try {
+        const r = await api('/api/fb-clones/build', {
+          method: 'POST',
+          body: JSON.stringify({ prefix, startNum, count, mode, customUrl, color, autoColors }),
+        });
+        builtFbApks = r.apks || [];
+        renderFbApkList();
+        st.textContent = `Built ${r.built.length} APK(s)`;
+        notify(r.message);
+        if (andInstall && r.built && r.built.length) await installFbApk(r.built.map((x) => x.fileName));
+      } catch (e) {
+        st.textContent = 'Build failed';
+        notify(e.message, true);
+      } finally {
+        b1.disabled = b2.disabled = false;
+      }
+    }
+
+    async function installFbApk(fileNames) {
+      const st = document.getElementById('fbBuildStatus');
+      st.textContent = `Installing ${fileNames.length} APK(s)...`;
+      try {
+        const r = await api('/api/fb-clones/install', {
+          method: 'POST',
+          body: JSON.stringify({ fileNames, keys: Array.from(selectedKeys) }),
+        });
+        st.textContent = r.message;
+        notify(r.message, !r.ok);
+      } catch (e) {
+        st.textContent = 'Install failed';
+        notify(e.message, true);
+      }
+    }
+
+    async function installAllBuiltApks() {
+      if (!builtFbApks.length) return notify('No built APKs yet.', true);
+      await installFbApk(builtFbApks.map((a) => a.fileName));
+    }
+
+    async function launchFbClone(packageName) {
+      try {
+        const r = await api('/api/fb-clones/launch', {
+          method: 'POST',
+          body: JSON.stringify({ packageName, keys: Array.from(selectedKeys) }),
+        });
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function deleteFbApk(fileName) {
+      try {
+        const r = await api('/api/fb-clones/delete', { method: 'POST', body: JSON.stringify({ fileName }) });
+        builtFbApks = r.apks || [];
+        renderFbApkList();
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function openApkFolder() {
+      try { await api('/api/fb-clones/open-folder', { method: 'POST', body: '{}' }); }
+      catch (e) { notify(e.message, true); }
+    }
+
+    // --- Storage Analyzer, File Explorer & Cache Cleaner ---
+    let stCurrentPath = '/sdcard';
+
+    function fmtSize(mb) {
+      return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb} MB`;
+    }
+
+    function fmtBytes(b) {
+      if (b >= 1073741824) return `${(b / 1073741824).toFixed(2)} GB`;
+      if (b >= 1048576) return `${(b / 1048576).toFixed(1)} MB`;
+      if (b >= 1024) return `${Math.round(b / 1024)} KB`;
+      return `${b} B`;
+    }
+
+    function escJs(s) {
+      return String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    async function openStorageModal() {
+      document.getElementById('storageModal').classList.add('open');
+      switchStorageTab('analyzer');
+      await analyzeStorage();
+    }
+
+    function switchStorageTab(tab) {
+      document.getElementById('stPaneAnalyzer').style.display = tab === 'analyzer' ? 'flex' : 'none';
+      document.getElementById('stPaneJunk').style.display = tab === 'junk' ? 'flex' : 'none';
+      document.getElementById('stPaneExplorer').style.display = tab === 'explorer' ? 'flex' : 'none';
+      document.getElementById('stTabAnalyzer').className = tab === 'analyzer' ? 'btn btn-solid-blue' : 'btn';
+      document.getElementById('stTabJunk').className = tab === 'junk' ? 'btn btn-solid-blue' : 'btn';
+      document.getElementById('stTabExplorer').className = tab === 'explorer' ? 'btn btn-solid-blue' : 'btn';
+      if (tab === 'explorer') loadExplorer(stCurrentPath);
+    }
+
+    async function analyzeStorage() {
+      document.getElementById('stUsageText').textContent = 'Scanning phone storage...';
+      try {
+        const r = await api('/api/storage/analyze', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys) }),
+        });
+        const s = r.summary;
+        document.getElementById('stDeviceBadge').textContent = r.device;
+        document.getElementById('stUsageText').textContent = `Used ${fmtSize(s.usedMb)} of ${fmtSize(s.totalMb)} (${s.pct}%)`;
+        document.getElementById('stFreeText').textContent = `${fmtSize(s.freeMb)} Free`;
+        document.getElementById('stUsageBar').style.width = `${Math.min(100, s.pct)}%`;
+        document.getElementById('btnCleanApks').textContent = `Clean Leftover APKs (${fmtSize(s.apksMb)})`;
+
+        const maxFolder = r.folders.length ? Math.max(1, r.folders[0].mb) : 1;
+        document.getElementById('stFolderList').innerHTML = r.folders.length
+          ? r.folders.map((f) => `
+              <div style="display:flex;align-items:center;gap:8px;padding:6px 9px;background:#09090b;border:1px solid var(--border);border-radius:8px;cursor:pointer" onclick="stCurrentPath='${escJs(f.path)}';switchStorageTab('explorer')">
+                <span style="min-width:110px;font-weight:600;font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📁 ${f.name}</span>
+                <div style="flex:1;height:6px;background:rgba(255,255,255,0.07);border-radius:99px;overflow:hidden">
+                  <div style="height:100%;width:${Math.max(3, Math.round((f.mb / maxFolder) * 100))}%;background:var(--blue);border-radius:99px"></div>
+                </div>
+                <span class="mono" style="min-width:62px;text-align:right;font-size:11px">${fmtSize(f.mb)}</span>
+              </div>
+            `).join('')
+          : '<div style="color:var(--muted);font-size:12px">No folders found.</div>';
+
+        document.getElementById('stLargeList').innerHTML = r.largeFiles.length
+          ? r.largeFiles.map((f) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;background:#09090b;border:1px solid var(--border);border-radius:8px">
+                <div style="min-width:0">
+                  <div style="font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${f.name} <span class="chip orange">${fmtSize(f.mb)}</span></div>
+                  <div class="mono" style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${f.path}</div>
+                </div>
+                <div style="display:flex;gap:4px;flex-shrink:0">
+                  <button class="btn btn-blue" style="padding:3px 7px;font-size:10.5px" onclick="pullPhoneFile('${escJs(f.path)}')">Save PC</button>
+                  <button class="btn btn-red" style="padding:3px 7px;font-size:10.5px" onclick="deletePhoneFile('${escJs(f.path)}')">Delete</button>
+                </div>
+              </div>
+            `).join('')
+          : '<div style="color:var(--muted);font-size:12px">No files larger than 30 MB found.</div>';
+
+        document.getElementById('stJunkSummary').innerHTML =
+          `<b>Leftover APK Installers:</b> ${r.leftoverApks.length} file(s) (${fmtSize(s.apksMb)}) &nbsp;·&nbsp; <b>Gallery Thumbnails Cache:</b> ${fmtSize(s.thumbsMb)}<br/><span style="color:var(--muted);font-size:11px">Click "Clean All App Cache (Safe)" above to safely trim all Android app caches without deleting logins or photos.</span>`;
+
+        document.getElementById('stApkJunkList').innerHTML = r.leftoverApks.length
+          ? r.leftoverApks.map((f) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;background:#09090b;border:1px solid var(--border);border-radius:8px">
+                <div style="min-width:0">
+                  <div style="font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${f.name}</div>
+                  <div class="mono" style="font-size:10.5px;color:var(--orange)">${fmtSize(f.mb)} · ${f.path}</div>
+                </div>
+                <button class="btn btn-red" style="padding:3px 8px;font-size:10.5px;flex-shrink:0" onclick="deletePhoneFile('${escJs(f.path)}')">Delete</button>
+              </div>
+            `).join('')
+          : '<div style="color:var(--green);font-size:12px;padding:10px;text-align:center">No leftover APK installers in /sdcard/Download!</div>';
+      } catch (e) {
+        document.getElementById('stUsageText').textContent = 'Scan failed';
+        notify(e.message, true);
+      }
+    }
+
+    async function loadExplorer(dirPath) {
+      stCurrentPath = dirPath || '/sdcard';
+      document.getElementById('stCurPath').textContent = stCurrentPath;
+      const el = document.getElementById('stExplorerList');
+      el.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:12px;text-align:center">Loading folder...</div>';
+      try {
+        const r = await api('/api/storage/list', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys), path: stCurrentPath }),
+        });
+        el.innerHTML = r.items.length
+          ? r.items.map((it) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;background:#09090b;border:1px solid var(--border);border-radius:8px;${it.isDir ? 'cursor:pointer' : ''}" ${it.isDir ? `onclick="loadExplorer('${escJs(it.path)}')"` : ''}>
+                <div style="min-width:0;flex:1">
+                  <div style="font-size:12px;font-weight:${it.isDir ? '600' : '500'};color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${it.isDir ? '📁' : '📄'} ${it.name}</div>
+                  <div class="mono" style="font-size:10px">${it.isDir ? 'Folder' : fmtBytes(it.sizeBytes)} · ${it.date}</div>
+                </div>
+                <div style="display:flex;gap:4px;flex-shrink:0" onclick="event.stopPropagation()">
+                  ${!it.isDir ? `<button class="btn btn-blue" style="padding:3px 7px;font-size:10.5px" onclick="pullPhoneFile('${escJs(it.path)}')">Save PC</button>` : ''}
+                  <button class="btn btn-red" style="padding:3px 7px;font-size:10.5px" onclick="deletePhoneFile('${escJs(it.path)}')">✕</button>
+                </div>
+              </div>
+            `).join('')
+          : '<div style="color:var(--muted);font-size:12px;padding:14px;text-align:center">Empty folder.</div>';
+      } catch (e) {
+        el.innerHTML = `<div style="color:var(--red);font-size:12px;padding:10px">${e.message}</div>`;
+      }
+    }
+
+    function explorerGoUp() {
+      if (stCurrentPath === '/sdcard') return;
+      const parts = stCurrentPath.replace(/\/$/, '').split('/');
+      parts.pop();
+      const next = parts.join('/') || '/sdcard';
+      loadExplorer(next.startsWith('/sdcard') ? next : '/sdcard');
+    }
+
+    async function cleanStorage(mode) {
+      if (mode === 'clean_apks' && !confirm('Delete all leftover .apk files from /sdcard/Download?')) return;
+      notify('Cleaning storage...');
+      try {
+        const r = await api('/api/storage/clean', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys), mode }),
+        });
+        notify(r.message);
+        await analyzeStorage();
+        refreshFleet();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function deletePhoneFile(filePath) {
+      if (!confirm(`Delete ${filePath} from phone?`)) return;
+      try {
+        const r = await api('/api/storage/clean', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys), mode: 'delete_file', filePath }),
+        });
+        notify(r.message);
+        await analyzeStorage();
+        if (document.getElementById('stPaneExplorer').style.display !== 'none') loadExplorer(stCurrentPath);
+        refreshFleet();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function pullPhoneFile(filePath) {
+      notify(`Downloading ${filePath.split('/').pop()} to PC...`);
+      try {
+        const r = await api('/api/storage/pull', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys), filePath }),
+        });
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    refreshFleet();
+    setInterval(refreshFleet, 5000);
+  </script>
+</body>
+</html>

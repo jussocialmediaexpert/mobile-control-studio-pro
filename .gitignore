@@ -1,0 +1,14 @@
+# Signing keys & local binaries
+keystore/
+built_apks/
+pulled_apks/
+pulled_files/
+screenshots/
+tools/*.jar
+
+# Logs & OS files
+*.log
+hs_err_pid*.log
+.DS_Store
+Thumbs.db
+node_modules/

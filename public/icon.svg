@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="16" y1="12" x2="240" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E90FF"/>
+      <stop offset="52%" stop-color="#0A84FF"/>
+      <stop offset="100%" stop-color="#5E5CE6"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="128" y1="12" x2="128" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="phone" x1="82" y1="54" x2="174" y2="206" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DBEAFE"/>
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#041E42" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <!-- Apple Squircle Base -->
+  <rect x="12" y="12" width="232" height="232" rx="56" fill="url(#bg)"/>
+  <!-- Subtle Top Specular Gloss -->
+  <rect x="14" y="14" width="228" height="118" rx="54" fill="url(#gloss)"/>
+  <!-- Crisp Hairline Border -->
+  <rect x="13" y="13" width="230" height="230" rx="55" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2"/>
+
+  <!-- Back Ghost Phone (Multi-Device Fleet Symbol) -->
+  <g opacity="0.32" transform="translate(26, -10) rotate(7 128 128)">
+    <rect x="80" y="54" width="96" height="156" rx="20" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Primary Precision Phone Frame -->
+  <g filter="url(#shadow)">
+    <rect x="74" y="48" width="108" height="164" rx="22" fill="url(#phone)"/>
+    <!-- Inner Obsidian OLED Screen -->
+    <rect x="83" y="59" width="90" height="142" rx="14" fill="#090D16"/>
+    <!-- Dynamic Island Pill -->
+    <rect x="112" y="65" width="32" height="6" rx="3" fill="#1E293B"/>
+
+    <!-- Live Mirror Play/Control Symbol Inside Screen -->
+    <circle cx="128" cy="126" r="24" fill="#0A84FF" fill-opacity="0.18" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="2"/>
+    <path d="M121 116 L141 126 L121 136 Z" fill="#FFFFFF"/>
+
+    <!-- Home Indicator Bar -->
+    <rect x="110" y="191" width="36" height="4" rx="2" fill="#475569"/>
+  </g>
+
+  <!-- Live Sync Green Status Dot -->
+  <circle cx="176" cy="58" r="13" fill="#090D16"/>
+  <circle cx="176" cy="58" r="8.5" fill="#30D158"/>
+</svg>
