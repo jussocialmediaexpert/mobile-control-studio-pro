@@ -9,6 +9,7 @@
   <link rel="shortcut icon" href="/icon.ico" />
   <style>
     :root {
+      color-scheme: dark;
       --bg: #09090b;
       --surface: rgba(24, 24, 27, 0.76);
       --surface-solid: #141417;
@@ -229,6 +230,11 @@
     select:focus, input[type="text"]:focus {
       border-color: var(--blue);
       background: rgba(10, 132, 255, 0.06);
+    }
+
+    select option {
+      background: #141417;
+      color: #f5f5f7;
     }
 
     .ip-box {
