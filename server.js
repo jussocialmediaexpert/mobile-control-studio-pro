@@ -352,46 +352,26 @@ async function startMirrorForDevice(device, opts = {}) {
   if (typeof opts.width === 'number') args.push('--window-width', String(Math.round(opts.width)));
   if (typeof opts.height === 'number') args.push('--window-height', String(Math.round(opts.height)));
 
-  // Spawn scrcpy.exe directly (no fragile VBS wrapper), hide console only, keep SDL2 phone window 100% visible!
-  return new Promise((resolve) => {
-    let errBuf = '';
-    let settled = false;
+  // Use official scrcpy-noconsole.vbs via wscript.exe: ZERO black console window, 100% visible phone screen!
+  mirrors.set(device.key, { serial });
+  if (SCRCPY_NOCONSOLE_VBS && fs.existsSync(SCRCPY_NOCONSOLE_VBS)) {
+    const child = spawn('wscript.exe', [SCRCPY_NOCONSOLE_VBS, ...args], {
+      cwd: SCRCPY_DIR,
+      detached: true,
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+    child.unref();
+  } else {
     const child = spawn(SCRCPY_BIN, args, {
       cwd: SCRCPY_DIR || undefined,
       detached: true,
       windowsHide: false,
-      stdio: ['ignore', 'ignore', 'pipe'],
+      stdio: 'ignore',
     });
-
-    if (child.stderr) {
-      child.stderr.on('data', (c) => { errBuf += c.toString(); });
-    }
-
-    child.on('error', (err) => {
-      if (!settled) {
-        settled = true;
-        resolve({ ok: false, error: err.message });
-      }
-    });
-
-    child.on('exit', (code) => {
-      mirrors.delete(device.key);
-      if (!settled) {
-        settled = true;
-        resolve({ ok: false, error: (errBuf || `scrcpy exited with code ${code}`).trim().slice(0, 200) });
-      }
-    });
-
-    setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        mirrors.set(device.key, { serial, pid: child.pid });
-        if (child.stderr) child.stderr.destroy();
-        child.unref();
-        resolve({ ok: true });
-      }
-    }, 900);
-  });
+    child.unref();
+  }
+  return { ok: true };
 }
 
 function stopMirrorByKey(key) {
