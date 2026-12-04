@@ -7,6 +7,7 @@ const fbBuilder = require('./fb-apk-builder');
 const HUB_DIR = __dirname;
 const TOOLS_DIR = path.join(HUB_DIR, 'tools');
 const APKTOOL_JAR = path.join(TOOLS_DIR, 'apktool.jar');
+const CLONE_GUARD_DEX = path.join(TOOLS_DIR, 'clone_guard.dex');
 const PULLED_DIR = path.join(HUB_DIR, 'pulled_apks');
 const BUILT_APKS_DIR = fbBuilder.BUILT_APKS_DIR;
 const KEYSTORE_PATH = path.join(HUB_DIR, 'keystore', 'mch-fbclone.jks');
@@ -33,8 +34,10 @@ function getNativeToolchain() {
     ready: Boolean(tc.ready && hasApktool),
     jdk: tc.jdk,
     sdk,
+    apiLevel: tc.apiLevel || '34',
     apktool: hasApktool ? APKTOOL_JAR : null,
     aapt2: path.join(btDir, 'aapt2.exe'),
+    d8: path.join(btDir, 'd8.bat'),
     zipalign: path.join(btDir, 'zipalign.exe'),
     apksigner: path.join(btDir, 'apksigner.bat'),
   };
@@ -166,6 +169,10 @@ function rewriteManifest(manifestXml, { newSuffix, newLabel }) {
       if (declaredPerms.has(pName)) return `${pre}${pName}.${newSuffix}${post}`;
       return full;
     });
+    xml = xml.replace(/(\bandroid:(?:permission|readPermission|writePermission)=")([^"]+)(")/g, (full, pre, pName, post) => {
+      if (declaredPerms.has(pName)) return `${pre}${pName}.${newSuffix}${post}`;
+      return full;
+    });
   }
 
   // 5. Update <application android:label="...">
@@ -253,6 +260,145 @@ function saveToManifest(meta) {
   list = list.filter((i) => i.fileName !== meta.fileName);
   list.unshift(meta);
   fs.writeFileSync(MANIFEST_PATH, JSON.stringify(list, null, 2), 'utf8');
+}
+
+const CLONE_GUARD_JAVA = `package com.mch.guard;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Looper;
+import android.util.Log;
+
+public class CloneGuardProvider extends ContentProvider {
+    private static final String TAG = "MCH_CloneGuard";
+
+    private static final class GuardHandler implements Thread.UncaughtExceptionHandler {
+        private final Thread.UncaughtExceptionHandler delegate;
+        GuardHandler(Thread.UncaughtExceptionHandler delegate) {
+            this.delegate = delegate;
+        }
+        @Override
+        public void uncaughtException(Thread t, Throwable e) {
+            if (isSafeToSuppress(t, e)) {
+                Log.w(TAG, "Suppressed clone cross-app SecurityException on thread " + t.getName(), e);
+                return;
+            }
+            if (delegate != null && delegate != this) {
+                delegate.uncaughtException(t, e);
+            }
+        }
+    }
+
+    private static boolean isSafeToSuppress(Thread t, Throwable e) {
+        try {
+            Looper main = Looper.getMainLooper();
+            if (main != null && t == main.getThread()) return false;
+        } catch (Throwable ignored) {}
+        Throwable cur = e;
+        int depth = 0;
+        while (cur != null && depth < 8) {
+            if (cur instanceof SecurityException) {
+                String msg = String.valueOf(cur.getMessage());
+                if (msg.contains("Permission Denial")
+                        || msg.contains("FB_APP_COMMUNICATION")
+                        || msg.contains("opening provider")
+                        || msg.contains("requires ")
+                        || msg.contains("not exported")) {
+                    return true;
+                }
+            }
+            cur = cur.getCause();
+            depth++;
+        }
+        return false;
+    }
+
+    private static void installGuard() {
+        Thread.UncaughtExceptionHandler cur = Thread.getDefaultUncaughtExceptionHandler();
+        if (!(cur instanceof GuardHandler)) {
+            Thread.setDefaultUncaughtExceptionHandler(new GuardHandler(cur));
+        }
+    }
+
+    @Override
+    public boolean onCreate() {
+        installGuard();
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                int[] delays = new int[]{250, 750, 1500, 3000, 5000};
+                for (int d : delays) {
+                    try { Thread.sleep(d); } catch (InterruptedException ignored) { break; }
+                    installGuard();
+                }
+            }
+        }, "MCH-CloneGuard");
+        t.setDaemon(true);
+        t.start();
+        return true;
+    }
+
+    @Override public Cursor query(Uri u, String[] p, String s, String[] sa, String so) { return null; }
+    @Override public String getType(Uri u) { return null; }
+    @Override public Uri insert(Uri u, ContentValues v) { return null; }
+    @Override public int delete(Uri u, String s, String[] sa) { return 0; }
+    @Override public int update(Uri u, ContentValues v, String s, String[] sa) { return 0; }
+}
+`;
+
+async function ensureCloneGuardDex(tc, env) {
+  if (fs.existsSync(CLONE_GUARD_DEX) && fs.statSync(CLONE_GUARD_DEX).size > 500) {
+    return CLONE_GUARD_DEX;
+  }
+  const androidJar = path.join(tc.sdk, 'platforms', `android-${tc.apiLevel}`, 'android.jar');
+  if (!fs.existsSync(androidJar) || !fs.existsSync(tc.d8)) {
+    throw new Error('Android SDK android.jar or d8.bat not found for CloneGuard.');
+  }
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mch-guard-'));
+  try {
+    const srcDir = path.join(tmpDir, 'src', 'com', 'mch', 'guard');
+    const clsDir = path.join(tmpDir, 'classes');
+    const dexDir = path.join(tmpDir, 'dex');
+    fs.mkdirSync(srcDir, { recursive: true });
+    fs.mkdirSync(clsDir, { recursive: true });
+    fs.mkdirSync(dexDir, { recursive: true });
+    const javaFile = path.join(srcDir, 'CloneGuardProvider.java');
+    fs.writeFileSync(javaFile, CLONE_GUARD_JAVA, 'utf8');
+    const javac = path.join(tc.jdk, 'bin', 'javac.exe');
+    await execAsync(javac, ['-source', '1.8', '-target', '1.8', '-cp', androidJar, '-d', clsDir, javaFile], { env });
+    const classFiles = fs.readdirSync(path.join(clsDir, 'com', 'mch', 'guard'))
+      .filter((f) => f.endsWith('.class'))
+      .map((f) => path.join(clsDir, 'com', 'mch', 'guard', f));
+    await execAsync('cmd.exe', ['/c', tc.d8, '--lib', androidJar, '--output', dexDir, ...classFiles], { env });
+    const builtDex = path.join(dexDir, 'classes.dex');
+    if (!fs.existsSync(builtDex)) throw new Error('d8 did not produce clone_guard.dex');
+    fs.mkdirSync(TOOLS_DIR, { recursive: true });
+    fs.copyFileSync(builtDex, CLONE_GUARD_DEX);
+    return CLONE_GUARD_DEX;
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+  }
+}
+
+async function injectCloneGuard(decodeDir, newPkg, tc, env) {
+  const guardDex = await ensureCloneGuardDex(tc, env);
+  // Find next free classesN.dex slot in decoded APK root
+  let nextIdx = 2;
+  while (fs.existsSync(path.join(decodeDir, `classes${nextIdx}.dex`))) {
+    nextIdx++;
+  }
+  fs.copyFileSync(guardDex, path.join(decodeDir, `classes${nextIdx}.dex`));
+
+  // Register CloneGuardProvider inside <application>
+  const manifestFile = path.join(decodeDir, 'AndroidManifest.xml');
+  let xml = fs.readFileSync(manifestFile, 'utf8');
+  if (!xml.includes('com.mch.guard.CloneGuardProvider')) {
+    const providerTag = `\n        <provider android:name="com.mch.guard.CloneGuardProvider" android:authorities="${newPkg}.mch.guard" android:exported="false" android:initOrder="999999" />`;
+    xml = xml.replace(/(<application\b[^>]*>)/, `$1${providerTag}`);
+    fs.writeFileSync(manifestFile, xml, 'utf8');
+  }
 }
 
 function setRenameManifestPackage(decodeDir, newPkg) {
@@ -440,6 +586,9 @@ async function cloneSingleNativeApk({ sourceApkPath, splitPaths = [], cloneName,
     fs.writeFileSync(manifestFile, xml, 'utf8');
     setRenameManifestPackage(decodeDir, newPkg);
 
+    // 2b. Inject CloneGuardProvider DEX to prevent cross-app Meta/signature SecurityException crashes
+    await injectCloneGuard(decodeDir, newPkg, tc, env);
+
     // 3. Stamp real app icon PNGs with clone badge number
     await badgeIconPngs(decodeDir, iconName, badge, badgeColor);
 
@@ -538,6 +687,7 @@ async function buildCloneFromDecoded({ preDecodedBaseDir, preDecodedSplits = [],
     const { xml, oldPkg, newPkg, iconName } = rewriteManifest(rawXml, { newSuffix: cleanSuffix, newLabel: cloneName });
     fs.writeFileSync(manifestFile, xml, 'utf8');
     setRenameManifestPackage(decodeDir, newPkg);
+    await injectCloneGuard(decodeDir, newPkg, tc, env);
 
     await badgeIconPngs(decodeDir, iconName, badge, badgeColor);
     await apktoolBuildWithHeal(javaBin, decodeDir, rebuiltApk, env);

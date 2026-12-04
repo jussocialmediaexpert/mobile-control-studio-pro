@@ -8,6 +8,7 @@ recordings/
 device_meta.json
 config.json
 tools/*.jar
+tools/*.dex
 tools/*.msi
 tools/uxplay/
 *.zip
