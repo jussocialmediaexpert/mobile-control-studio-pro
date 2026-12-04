@@ -146,7 +146,7 @@
     /* Compact Apple KPI Strip */
     .kpi-strip {
       display: grid;
-      grid-template-columns: repeat(4, minmax(68px, 1fr));
+      grid-template-columns: repeat(5, minmax(66px, 1fr));
       gap: 6px;
       flex-shrink: 0;
     }
@@ -155,12 +155,126 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 5px 10px;
+      padding: 5px 9px;
       display: flex;
       flex-direction: column;
       justify-content: center;
       box-shadow: var(--highlight);
       min-width: 0;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, transform 0.08s;
+    }
+    .kpi:hover { border-color: var(--border-strong); background: rgba(39, 39, 42, 0.72); }
+    .kpi.active-filter { border-color: var(--blue); background: rgba(10, 132, 255, 0.16); }
+    .kpi.red .kpi-val { color: var(--red); }
+
+    /* View Mode Overrides (Compact Table toggle works at any width) */
+    .fleet-stage.force-table table.fleet-table { display: table !important; }
+    .fleet-stage.force-table .fleet-cards { display: none !important; }
+    .fleet-stage.force-table .fleet-scroll { overflow-x: auto; }
+    .fleet-stage.force-cards table.fleet-table { display: none !important; }
+    .fleet-stage.force-cards .fleet-cards { display: flex !important; }
+
+    /* Supervisor Alert Banner */
+    .alert-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: rgba(255, 69, 58, 0.14);
+      border: 1px solid rgba(255, 69, 58, 0.42);
+      color: #fecaca;
+      font-size: 11.5px;
+      flex-shrink: 0;
+    }
+    .alert-banner.show { display: flex; }
+
+    /* Activity Log Slide-Over Drawer */
+    .drawer-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(8px);
+      display: none;
+      justify-content: flex-end;
+      z-index: 920;
+    }
+    .drawer-bg.open { display: flex; }
+    .drawer {
+      width: min(480px, 95vw);
+      height: 100vh;
+      background: #111114;
+      border-left: 1px solid var(--border-strong);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: -16px 0 48px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Ctrl+K Command Palette */
+    .cmdk-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 12.5px;
+      color: var(--text);
+      border: 1px solid transparent;
+    }
+    .cmdk-item:hover, .cmdk-item.active {
+      background: rgba(10, 132, 255, 0.18);
+      border-color: rgba(10, 132, 255, 0.35);
+    }
+    .cmdk-cat {
+      font-size: 10px;
+      color: var(--muted);
+      font-family: var(--mono);
+      text-transform: uppercase;
+    }
+
+    /* Fleet Filter Bar */
+    .fleet-filters {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 9, 11, 0.35);
+      flex-shrink: 0;
+    }
+    .fleet-filters input[type="text"] {
+      width: 150px;
+      flex: 1 1 120px;
+      padding: 4px 8px;
+      font-size: 11px;
+    }
+    .fleet-filters select {
+      width: auto;
+      padding: 4px 7px;
+      font-size: 11px;
+    }
+    .f-chip {
+      padding: 3px 8px;
+      border-radius: 99px;
+      font-size: 10.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.04);
+      color: var(--text-2);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .f-chip.active {
+      background: rgba(10, 132, 255, 0.22);
+      border-color: var(--blue);
+      color: #fff;
     }
 
     .kpi-label {
@@ -628,30 +742,45 @@
           <img src="/icon.svg" alt="Mobile Control Studio Pro" style="width:100%;height:100%;display:block;border-radius:9px" />
         </div>
         <div class="brand-meta">
-          <h1>Mobile Control Studio <span class="pro-badge">PRO</span></h1>
+          <h1>
+            Mobile Control Studio <span class="pro-badge">PRO</span>
+            <button class="btn" style="padding:2px 7px;font-size:10px" onclick="openCmdPalette()" title="Command Palette (Ctrl+K)">⌘K</button>
+            <button class="btn" style="padding:2px 7px;font-size:10px" onclick="openActivityDrawer()" title="Activity Log & CSV">Log</button>
+            <button class="btn" style="padding:2px 7px;font-size:10px" onclick="openSettingsModal()" title="Settings & Profiles (config.json)">Profiles</button>
+          </h1>
           <p>ADB &amp; scrcpy Multi-Device Command Center</p>
         </div>
       </div>
 
       <div class="kpi-strip">
-        <div class="kpi blue">
+        <div class="kpi blue" id="kpiCardAll" onclick="setQuickFilter('all')" title="Show All Devices">
           <span class="kpi-label">Devices</span>
           <span class="kpi-val" id="kpiTotal">0</span>
         </div>
-        <div class="kpi green">
+        <div class="kpi green" id="kpiCardOnline" onclick="setQuickFilter('online')" title="Filter Online Devices">
           <span class="kpi-label">Online</span>
           <span class="kpi-val" id="kpiOnline">0</span>
         </div>
-        <div class="kpi purple">
+        <div class="kpi purple" id="kpiCardLive" onclick="setQuickFilter('live')" title="Filter Live Mirrors">
           <span class="kpi-label">Live</span>
           <span class="kpi-val" id="kpiLive">0</span>
         </div>
-        <div class="kpi orange">
-          <span class="kpi-label">Battery</span>
-          <span class="kpi-val" id="kpiBat">—</span>
+        <div class="kpi orange" id="kpiCardBat" onclick="setQuickFilter('low_bat')" title="Filter Battery < 20%">
+          <span class="kpi-label">Min Bat</span>
+          <span class="kpi-val" id="kpiMinBat">—</span>
+        </div>
+        <div class="kpi red" id="kpiCardTemp" onclick="setQuickFilter('hot')" title="Filter Temp ≥ 40°C">
+          <span class="kpi-label">Max Temp</span>
+          <span class="kpi-val" id="kpiMaxTemp">—</span>
         </div>
       </div>
     </header>
+
+    <!-- Supervisor Crash Alert Banner -->
+    <div id="alertBanner" class="alert-banner">
+      <span id="alertBannerText"></span>
+      <button class="btn btn-red" style="padding:2px 8px;font-size:10.5px" onclick="dismissAllAlerts()">Dismiss</button>
+    </div>
 
     <!-- 2. Adaptive Control Strip -->
     <section class="glass controls">
@@ -680,17 +809,17 @@
         </select>
       </div>
       <div class="ctrl-item">
-        <label>Quality</label>
-        <select id="quality">
-          <option value="hd1080">1080p (3M)</option>
-          <option value="ultra">1440p (8M)</option>
-          <option value="hd720">720p (2M)</option>
-          <option value="sd540">540p (1M)</option>
+        <label>Quality / Grid</label>
+        <select id="quality" onchange="persistUiConfig()">
+          <option value="hd1080">HD 1080p (3M)</option>
+          <option value="ultra">Ultra 1440p (8M)</option>
+          <option value="hd720">HD 720p (2M)</option>
+          <option value="grid">Grid Mode (540p 20fps)</option>
         </select>
       </div>
       <div class="ctrl-item">
         <label>Phone Screen</label>
-        <select id="screenOffMode" onchange="localStorage.setItem('mch_screenOff', this.value)">
+        <select id="screenOffMode" onchange="persistUiConfig()">
           <option value="off">Screen OFF (Privacy)</option>
           <option value="on">Screen ON (Normal)</option>
         </select>
@@ -704,16 +833,31 @@
       </div>
     </section>
 
-    <!-- 3. Adaptive Fleet Stage (Table on wide, Zero-Scroll Cards on narrow) -->
-    <section class="glass fleet-stage">
+    <!-- 3. Adaptive Fleet Stage (Compact Table Toggle + Search/Filters + Virtualized Scroll) -->
+    <section class="glass fleet-stage" id="fleetStage">
       <div class="fleet-header">
-        <span style="display:flex;align-items:center;gap:8px">
-          Connected Fleet (Android + iOS)
+        <span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          Connected Fleet
           <span id="iosStatusPill" class="chip" style="cursor:pointer" onclick="openIosSetupModal()" title="Click for iOS USB/Wi-Fi setup">iOS: Checking...</span>
         </span>
-        <span id="selCountBadge" style="color:var(--blue)">0 selected</span>
+        <span style="display:flex;align-items:center;gap:6px">
+          <span id="selCountBadge" style="color:var(--blue)">0 selected</span>
+          <button class="btn" id="btnViewCards" style="padding:2px 7px;font-size:10px" onclick="setFleetView('cards')">Cards</button>
+          <button class="btn" id="btnViewTable" style="padding:2px 7px;font-size:10px" onclick="setFleetView('table')">Table</button>
+        </span>
       </div>
-      <div class="fleet-scroll">
+      <div class="fleet-filters">
+        <input type="text" id="fleetSearch" placeholder="Search device, serial, group..." oninput="renderFilteredFleet()" />
+        <select id="fleetGroupFilter" onchange="renderFilteredFleet()">
+          <option value="">All Groups</option>
+        </select>
+        <button class="f-chip active" id="fChipAll" onclick="setQuickFilter('all')">All</button>
+        <button class="f-chip" id="fChipOnline" onclick="setQuickFilter('online')">Online</button>
+        <button class="f-chip" id="fChipOffline" onclick="setQuickFilter('offline')">Offline</button>
+        <button class="f-chip" id="fChipLowBat" onclick="setQuickFilter('low_bat')">Bat &lt;20%</button>
+        <button class="f-chip" id="fChipHot" onclick="setQuickFilter('hot')">Temp ≥40°C</button>
+      </div>
+      <div class="fleet-scroll" id="fleetScroll" onscroll="onFleetScroll()">
         <table class="fleet-table">
           <thead>
             <tr>
@@ -752,23 +896,23 @@
           </button>
           <button class="btn btn-green" onclick="startSelected()" title="Start Selected">
             <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-            Start
+            Start Selected
           </button>
           <button class="btn btn-red" onclick="stopSelected()" title="Stop Selected">
             <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
-            Stop
+            Stop Selected
           </button>
           <button class="btn btn-blue" onclick="startAllOnline()" title="Start All Online">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             Start All
           </button>
-          <button class="btn btn-red" onclick="stopAll()" title="Stop All">
+          <button class="btn btn-red" onclick="confirmStopAll()" title="Stop All">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
             Stop All
           </button>
           <button class="btn" onclick="refreshFleet()" title="Refresh Devices">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            Sync
+            Refresh Devices
           </button>
         </div>
       </div>
@@ -800,7 +944,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             Push
           </button>
-          <button class="btn btn-pink" onclick="runProTool('fix_fb_crash')" title="Fix Facebook Crash">
+          <button class="btn btn-pink" onclick="confirmFixFb()" title="Fix Facebook Crash">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
             Fix FB
           </button>
@@ -1269,10 +1413,99 @@
     </div>
   </div>
 
+  <!-- Activity Log Slide-Over Drawer -->
+  <div class="drawer-bg" id="activityDrawer" onclick="this.classList.remove('open')">
+    <div class="drawer" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div>
+          <h3 style="font-size:15px;font-weight:650">Activity Log</h3>
+          <p style="font-size:11px;color:var(--muted)">Per-device action history, retries, watchdog &amp; timings</p>
+        </div>
+        <button class="btn" style="padding:4px 10px" onclick="document.getElementById('activityDrawer').classList.remove('open')">Close</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <a class="btn btn-solid-blue" href="/api/activity/csv" download style="text-decoration:none">Export CSV</a>
+        <button class="btn" onclick="refreshActivityLog()">Refresh</button>
+        <button class="btn btn-red" onclick="clearActivityLogUi()">Clear Log</button>
+      </div>
+      <div id="activityList" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:5px"></div>
+    </div>
+  </div>
+
+  <!-- Ctrl+K Command Palette -->
+  <div class="modal-bg" id="cmdkModal" onclick="this.classList.remove('open')">
+    <div class="modal" style="width:min(520px,95vw);padding:12px" onclick="event.stopPropagation()">
+      <input type="text" id="cmdkInput" placeholder="Type a command (e.g. Start Selected, Grid Mode, Fix FB, Storage, IP Rotate...)" oninput="renderCmdk()" onkeydown="handleCmdkKey(event)" />
+      <div id="cmdkList" style="max-height:52vh;overflow-y:auto;display:flex;flex-direction:column;gap:3px"></div>
+      <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);padding:2px 4px">
+        <span>↑↓ Navigate · Enter Execute · Esc Close</span>
+        <span>Ctrl+K</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Safety Confirm Modal (Affected Devices + Optional Typed Confirmation) -->
+  <div class="modal-bg" id="confirmModal" onclick="this.classList.remove('open')">
+    <div class="modal" style="width:min(480px,95vw)" onclick="event.stopPropagation()">
+      <h3 id="confirmTitle">Confirm Action</h3>
+      <p id="confirmDesc"></p>
+      <div id="confirmDevices" style="max-height:130px;overflow-y:auto;background:#09090b;border:1px solid var(--border);border-radius:9px;padding:8px;font-family:var(--mono);font-size:11px;display:flex;flex-direction:column;gap:3px"></div>
+      <div id="confirmTypeWrap" style="display:none;flex-direction:column;gap:4px">
+        <label style="font-size:11px;color:var(--red);font-weight:600" id="confirmTypeLabel">Type CONFIRM to proceed:</label>
+        <input type="text" id="confirmTypeInput" placeholder="Type CONFIRM" oninput="checkConfirmTyped()" onkeydown="if(event.key==='Enter')executeConfirmedAction()" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="document.getElementById('confirmModal').classList.remove('open')">Cancel</button>
+        <button class="btn btn-red" id="confirmProceedBtn" onclick="executeConfirmedAction()">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Profiles Modal (config.json) -->
+  <div class="modal-bg" id="settingsModal" onclick="this.classList.remove('open')">
+    <div class="modal" style="width:min(540px,95vw)" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3>Settings &amp; Profiles (config.json)</h3>
+        <button class="btn" style="padding:4px 10px" onclick="document.getElementById('settingsModal').classList.remove('open')">Close</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#09090b;border:1px solid var(--border);border-radius:10px;padding:10px">
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <label style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase">Bulk Concurrency (1–24)</label>
+          <input type="text" id="cfgConcurrency" value="6" />
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;justify-content:center">
+          <label style="font-size:11.5px;color:var(--text);display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:12px">
+            <input type="checkbox" id="cfgAutoReconnect" checked /> Auto-Reconnect Watchdog (10s)
+          </label>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end">
+        <button class="btn btn-solid-blue" onclick="saveSettingsFromModal()">Save Settings</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase">Saved Profiles</div>
+        <div style="display:flex;gap:6px">
+          <input type="text" id="newProfileName" placeholder="New profile name (e.g. Night Reels Grid)" style="flex:1" />
+          <button class="btn btn-green" onclick="saveCurrentAsProfile()">+ Save Current</button>
+        </div>
+        <div id="profilesList" style="max-height:26vh;overflow-y:auto;display:flex;flex-direction:column;gap:5px"></div>
+      </div>
+    </div>
+  </div>
+
   <script>
     let fleet = [];
     const selectedKeys = new Set();
     let builtFbApks = [];
+    let appConfig = { concurrency: 6, autoReconnect: true, quality: 'hd1080', screenOff: false, fleetView: 'auto', profiles: [] };
+    let configLoadedOnce = false;
+    let quickFilter = 'all';
+    let fleetViewMode = 'auto';
+    let filteredFleetCache = [];
+    const deviceStatusMap = new Map(); // key -> { state: 'running'|'done'|'failed', ms?, text?, ts }
+    let pendingConfirmAction = null;
+    let pendingConfirmWord = '';
+    let cmdkActiveIdx = 0;
 
     function notify(msg, isErr = false) {
       const st = document.getElementById('statusText');
@@ -1299,20 +1532,174 @@
 
     function getDisplayOpts() {
       const scrSel = document.getElementById('screenOffMode');
+      const qVal = document.getElementById('quality').value;
       return {
         connectionMode: document.getElementById('connMode').value,
         screenId: parseInt(document.getElementById('displayOn').value, 10) || 0,
         perLine: document.getElementById('perLine').value,
-        quality: document.getElementById('quality').value,
+        quality: qVal,
+        gridMode: qVal === 'grid',
         screenOff: scrSel ? scrSel.value === 'off' : false,
       };
     }
 
-    (function initScreenOffPref() {
-      const saved = localStorage.getItem('mch_screenOff');
-      const el = document.getElementById('screenOffMode');
-      if (el && (saved === 'off' || saved === 'on')) el.value = saved;
-    })();
+    function applyConfigToUi(cfg) {
+      if (!cfg) return;
+      appConfig = { ...appConfig, ...cfg };
+      const qEl = document.getElementById('quality');
+      if (qEl && cfg.quality) qEl.value = cfg.quality;
+      const scrEl = document.getElementById('screenOffMode');
+      if (scrEl && typeof cfg.screenOff === 'boolean') scrEl.value = cfg.screenOff ? 'off' : 'on';
+      if (cfg.fleetView) setFleetView(cfg.fleetView, true);
+    }
+
+    async function loadAppConfig() {
+      try {
+        const r = await api('/api/config');
+        applyConfigToUi(r.config || r);
+        configLoadedOnce = true;
+      } catch (_) {}
+    }
+
+    async function persistUiConfig() {
+      const qVal = document.getElementById('quality').value;
+      const scrVal = document.getElementById('screenOffMode').value;
+      localStorage.setItem('mch_screenOff', scrVal);
+      appConfig.quality = qVal;
+      appConfig.screenOff = scrVal === 'off';
+      appConfig.fleetView = fleetViewMode;
+      try {
+        const r = await api('/api/config', {
+          method: 'POST',
+          body: JSON.stringify({
+            quality: appConfig.quality,
+            screenOff: appConfig.screenOff,
+            fleetView: appConfig.fleetView,
+          }),
+        });
+        if (r && r.config) appConfig = r.config;
+      } catch (_) {}
+    }
+
+    function setFleetView(mode, silent = false) {
+      fleetViewMode = mode || 'auto';
+      const stage = document.getElementById('fleetStage');
+      if (stage) {
+        stage.classList.remove('force-table', 'force-cards');
+        if (fleetViewMode === 'table') stage.classList.add('force-table');
+        else if (fleetViewMode === 'cards') stage.classList.add('force-cards');
+      }
+      const bCards = document.getElementById('btnViewCards');
+      const bTable = document.getElementById('btnViewTable');
+      if (bCards) bCards.className = fleetViewMode === 'cards' ? 'btn btn-solid-blue' : 'btn';
+      if (bTable) bTable.className = fleetViewMode === 'table' ? 'btn btn-solid-blue' : 'btn';
+      if (!silent) persistUiConfig();
+      renderFilteredFleet();
+    }
+
+    function setQuickFilter(filter) {
+      quickFilter = filter || 'all';
+      const chipMap = {
+        all: 'fChipAll',
+        online: 'fChipOnline',
+        offline: 'fChipOffline',
+        low_bat: 'fChipLowBat',
+        hot: 'fChipHot',
+      };
+      Object.values(chipMap).forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('active');
+      });
+      if (chipMap[quickFilter]) {
+        const el = document.getElementById(chipMap[quickFilter]);
+        if (el) el.classList.add('active');
+      }
+      const kpiMap = {
+        all: 'kpiCardAll',
+        online: 'kpiCardOnline',
+        live: 'kpiCardLive',
+        low_bat: 'kpiCardBat',
+        hot: 'kpiCardTemp',
+      };
+      Object.values(kpiMap).forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('active-filter');
+      });
+      if (kpiMap[quickFilter]) {
+        const el = document.getElementById(kpiMap[quickFilter]);
+        if (el) el.classList.add('active-filter');
+      }
+      const sc = document.getElementById('fleetScroll');
+      if (sc) sc.scrollTop = 0;
+      renderFilteredFleet();
+    }
+
+    function renderAlertsBanner(alerts) {
+      const banner = document.getElementById('alertBanner');
+      const text = document.getElementById('alertBannerText');
+      if (!banner || !text) return;
+      if (alerts && alerts.length) {
+        const latest = alerts[0];
+        text.textContent = `⚠ ${latest.message}${alerts.length > 1 ? ` (+${alerts.length - 1} more)` : ''}`;
+        banner.classList.add('show');
+      } else {
+        banner.classList.remove('show');
+      }
+    }
+
+    async function dismissAllAlerts() {
+      try {
+        await api('/api/alerts/dismiss', { method: 'POST', body: JSON.stringify({ all: true }) });
+        renderAlertsBanner([]);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    function getTargetDeviceKeys() {
+      if (selectedKeys.size) return Array.from(selectedKeys);
+      return fleet.filter((d) => d.online && d.platform !== 'ios').map((d) => d.key);
+    }
+
+    function markDevicesStatus(keys, state, text = '') {
+      const now = Date.now();
+      for (const k of keys || []) {
+        deviceStatusMap.set(k, { state, text, ts: now });
+      }
+      renderFilteredFleet();
+    }
+
+    function applyBulkResults(results) {
+      if (!Array.isArray(results)) return;
+      const now = Date.now();
+      for (const r of results) {
+        if (!r || !r.key) continue;
+        deviceStatusMap.set(r.key, {
+          state: r.ok ? 'done' : 'failed',
+          ms: r.ms,
+          text: r.ok ? `Done ${r.ms}ms` : (r.error || 'Failed'),
+          ts: now,
+        });
+      }
+      renderFilteredFleet();
+    }
+
+    function statusBadgeHtml(d) {
+      if (d.reconnecting) {
+        return '<span class="chip orange"><span class="dot pulse"></span>Reconnecting…</span>';
+      }
+      const st = deviceStatusMap.get(d.key);
+      if (!st) return '';
+      if (Date.now() - st.ts > 45000 && st.state !== 'running') {
+        deviceStatusMap.delete(d.key);
+        return '';
+      }
+      if (st.state === 'running') {
+        return '<span class="chip blue"><span class="dot pulse"></span>Running…</span>';
+      }
+      if (st.state === 'done') {
+        return `<span class="chip green" title="${escJs(st.text || 'Done')}">✓ ${st.ms ? st.ms + 'ms' : 'Done'}</span>`;
+      }
+      return `<span class="chip red" title="${escJs(st.text || 'Failed')}">✕ Failed</span>`;
+    }
 
     function openUnlockModal() {
       document.getElementById('unlockModal').classList.add('open');
@@ -1334,24 +1721,157 @@
         dispSel.innerHTML = data.screens.map(s => `<option value="${s.id}">${s.label}</option>`).join('');
       }
 
+      if (data.config && !configLoadedOnce) {
+        applyConfigToUi(data.config);
+        configLoadedOnce = true;
+      }
+      if (data.alerts) renderAlertsBanner(data.alerts);
+      if (data.iosToolchain) updateIosStatusPill(data.iosToolchain);
+
       const online = fleet.filter(d => d.online);
       const live = fleet.filter(d => d.display === 'Live');
       const bats = online.map(d => d.battery).filter(b => typeof b === 'number');
-      const avgBat = bats.length ? Math.round(bats.reduce((a, b) => a + b, 0) / bats.length) + '%' : '—';
+      const minBat = bats.length ? Math.min(...bats) + '%' : '—';
+      const temps = online.map(d => d.tempC).filter(t => typeof t === 'number');
+      const maxTemp = temps.length ? Math.max(...temps).toFixed(1) + '°C' : '—';
 
       document.getElementById('kpiTotal').textContent = fleet.length;
       document.getElementById('kpiOnline').textContent = online.length;
       document.getElementById('kpiLive').textContent = live.length;
-      document.getElementById('kpiBat').textContent = avgBat;
+      document.getElementById('kpiMinBat').textContent = minBat;
+      document.getElementById('kpiMaxTemp').textContent = maxTemp;
       document.getElementById('updatedAt').textContent = `Synced ${new Date().toLocaleTimeString()}`;
+
+      // Sync group filter dropdown while keeping user selection
+      const grpSel = document.getElementById('fleetGroupFilter');
+      if (grpSel) {
+        const prev = grpSel.value;
+        const groups = Array.from(new Set(fleet.map(d => d.group).filter(Boolean))).sort();
+        const nextOpts = ['<option value="">All Groups</option>']
+          .concat(groups.map(g => `<option value="${g}">${g}</option>`))
+          .join('');
+        if (grpSel.innerHTML !== nextOpts) {
+          grpSel.innerHTML = nextOpts;
+          if (groups.includes(prev)) grpSel.value = prev;
+        }
+      }
 
       if (fleet.length === 1 && selectedKeys.size === 0) selectedKeys.add(fleet[0].key);
       document.getElementById('selCountBadge').textContent = `${selectedKeys.size} selected`;
 
+      renderFilteredFleet();
+    }
+
+    function getFilteredFleet() {
+      const q = (document.getElementById('fleetSearch')?.value || '').trim().toLowerCase();
+      const grp = document.getElementById('fleetGroupFilter')?.value || '';
+      return fleet.filter((d) => {
+        if (grp && d.group !== grp) return false;
+        if (quickFilter === 'online' && !d.online) return false;
+        if (quickFilter === 'offline' && d.online) return false;
+        if (quickFilter === 'live' && d.display !== 'Live') return false;
+        if (quickFilter === 'low_bat' && !(typeof d.battery === 'number' && d.battery < 20)) return false;
+        if (quickFilter === 'hot' && !(typeof d.tempC === 'number' && d.tempC >= 40)) return false;
+        if (q) {
+          const hay = `${d.displayName} ${d.key} ${d.hwSerial || ''} ${d.udid || ''} ${d.group || ''} ${d.wifiSerial || ''} ${d.platform || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderTableRow(d) {
+      const isSel = selectedKeys.has(d.key);
+      const isLive = d.display === 'Live';
+      const isIos = d.platform === 'ios';
+      const isGrid = isLive && d.mirrorMode === 'grid';
+      const batCls = d.battery !== null ? (d.battery < 20 ? 'red' : d.battery < 45 ? 'orange' : 'green') : '';
+      const hasTemp = d.tempC !== null && d.tempC !== undefined;
+      const tempCls = hasTemp ? (d.tempC >= 40 ? 'red' : d.tempC >= 37 ? 'orange' : '') : '';
+      const tempBadge = hasTemp ? ` <span class="chip ${tempCls}">${d.tempC}°C</span>` : '';
+      const grpBadge = d.group ? `<span class="chip purple" style="margin-left:5px">${d.group}</span>` : '';
+      const platBadge = isIos
+        ? '<span class="chip" style="margin-left:6px;background:rgba(255,255,255,0.12);color:#fff"> View-only (AirPlay)</span>'
+        : '<span class="chip green" style="margin-left:6px">Android</span>';
+      const liveBadge = statusBadgeHtml(d);
+      const hwId = d.hwSerial || d.key;
+
+      return `
+        <tr class="${isSel ? 'selected' : ''}" onclick="toggleRow('${escJs(d.key)}')">
+          <td><input type="checkbox" ${isSel ? 'checked' : ''} onclick="event.stopPropagation();toggleRow('${escJs(d.key)}')" /></td>
+          <td>
+            <div style="font-weight:600;color:var(--text);display:flex;align-items:center;gap:4px;flex-wrap:wrap">
+              <span>${d.displayName}</span>
+              <button class="btn" style="padding:1px 5px;font-size:10px;opacity:0.75" title="Rename / Group (by hardware serial)" onclick="event.stopPropagation();editDeviceMeta('${escJs(hwId)}','${escJs(d.nickname||'')}','${escJs(d.group||'')}')">✎</button>
+              ${platBadge}${grpBadge}${liveBadge}
+            </div>
+            <div class="mono" style="font-size:10.5px">${d.udid || d.key}${d.hwSerial && d.hwSerial !== d.key ? ' · SN:' + d.hwSerial : ''}</div>
+          </td>
+          <td class="mono">${d.android}</td>
+          <td>${d.usbState === 'Online' ? '<span class="chip green"><span class="dot"></span>Online</span>' : `<span class="chip">${d.usbState}</span>`}</td>
+          <td>${d.wifiState === 'Online' ? `<span class="chip purple">${d.wifiSerial}</span>` : (d.reconnecting ? '<span class="chip orange">Reconnecting…</span>' : (d.detectedWifiIp ? `<span class="chip">${d.detectedWifiIp}</span>` : '<span class="chip">Offline</span>'))}</td>
+          <td>${d.battery !== null ? `<span class="chip ${batCls}">${d.battery}%${d.charging ? '⚡' : ''}</span>${tempBadge}` : (hasTemp ? tempBadge : '<span class="mono">—</span>')}</td>
+          <td class="mono">${d.ram}</td>
+          <td class="mono">${d.storage}</td>
+          <td>${isLive ? `<span class="chip blue" ${isGrid ? `style="cursor:pointer" title="Click to open HD + Control" onclick="event.stopPropagation();focusHdDevice('${escJs(d.key)}')"` : ''}><span class="dot pulse"></span>${isGrid ? 'Grid → HD' : 'Live'}</span>` : '<span class="chip">Idle</span>'}</td>
+          <td style="text-align:right;white-space:nowrap">
+            ${d.online
+              ? (isLive
+                  ? `${isGrid ? `<button class="btn btn-solid-blue" style="padding:3px 8px;font-size:10.5px;margin-right:4px" onclick="event.stopPropagation();focusHdDevice('${escJs(d.key)}')">HD</button>` : ''}<button class="btn btn-red" style="padding:3px 9px;font-size:11px" onclick="event.stopPropagation();stopSingle('${escJs(d.key)}')">Stop</button>`
+                  : `<button class="btn btn-blue" style="padding:3px 9px;font-size:11px" onclick="event.stopPropagation();startSingle('${escJs(d.key)}')">${isIos ? 'AirPlay' : 'Mirror'}</button>`)
+              : (d.reconnecting ? '<span class="chip orange">Watchdog</span>' : '<span class="mono">—</span>')}
+          </td>
+        </tr>
+      `;
+    }
+
+    function renderDeviceCard(d) {
+      const isSel = selectedKeys.has(d.key);
+      const isLive = d.display === 'Live';
+      const isIos = d.platform === 'ios';
+      const isGrid = isLive && d.mirrorMode === 'grid';
+      const batCls = d.battery !== null ? (d.battery < 20 ? 'red' : d.battery < 45 ? 'orange' : 'green') : '';
+      const hasTemp = d.tempC !== null && d.tempC !== undefined;
+      const tempCls = hasTemp ? (d.tempC >= 40 ? 'red' : d.tempC >= 37 ? 'orange' : '') : '';
+      const liveBadge = statusBadgeHtml(d);
+      const hwId = d.hwSerial || d.key;
+
+      return `
+        <div class="dev-card ${isSel ? 'selected' : ''}" onclick="${isGrid ? `focusHdDevice('${escJs(d.key)}')` : `toggleRow('${escJs(d.key)}')`}" title="${isGrid ? 'Click to open HD + Control mode' : 'Click to select'}">
+          <div class="dev-card-top">
+            <input type="checkbox" ${isSel ? 'checked' : ''} onclick="event.stopPropagation();toggleRow('${escJs(d.key)}')" />
+            <div class="dev-card-info">
+              <div class="dev-card-name">${isIos ? ' ' : ''}${d.displayName} <span style="opacity:0.6;font-size:10px;cursor:pointer" onclick="event.stopPropagation();editDeviceMeta('${escJs(hwId)}','${escJs(d.nickname||'')}','${escJs(d.group||'')}')">✎</span></div>
+              <div class="dev-card-sub">${d.udid || d.key} · ${isIos ? d.android : 'Android ' + d.android}</div>
+            </div>
+            ${d.online
+              ? (isLive
+                  ? `<div style="display:flex;gap:4px;flex-shrink:0">${isGrid ? `<button class="btn btn-solid-blue" style="padding:4px 8px;font-size:10.5px" onclick="event.stopPropagation();focusHdDevice('${escJs(d.key)}')">HD</button>` : ''}<button class="btn btn-red" style="padding:4px 10px;font-size:11px" onclick="event.stopPropagation();stopSingle('${escJs(d.key)}')">Stop</button></div>`
+                  : `<button class="btn btn-solid-blue" style="padding:4px 10px;font-size:11px;flex-shrink:0" onclick="event.stopPropagation();startSingle('${escJs(d.key)}')">${isIos ? 'AirPlay' : 'Mirror'}</button>`)
+              : ''}
+          </div>
+          <div class="dev-card-chips">
+            ${isIos ? '<span class="chip" style="background:rgba(255,255,255,0.12);color:#fff">View-only (AirPlay)</span>' : '<span class="chip green">Android</span>'}
+            ${d.group ? `<span class="chip purple">${d.group}</span>` : ''}
+            ${d.usbState === 'Online' ? '<span class="chip green"><span class="dot"></span>USB</span>' : ''}
+            ${d.wifiState === 'Online' ? '<span class="chip purple">Wi-Fi</span>' : ''}
+            ${d.battery !== null ? `<span class="chip ${batCls}">${d.battery}%${d.charging ? '⚡' : ''}</span>` : ''}
+            ${hasTemp ? `<span class="chip ${tempCls}">${d.tempC}°C</span>` : '<span class="chip">—°C</span>'}
+            <span class="chip">RAM ${d.ram}</span>
+            <span class="chip">Disk ${d.storage}</span>
+            ${isLive ? `<span class="chip blue"><span class="dot pulse"></span>${isGrid ? 'Grid (Click→HD)' : 'Live'}</span>` : ''}
+            ${liveBadge}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFilteredFleet() {
+      filteredFleetCache = getFilteredFleet();
       const tbody = document.getElementById('fleetBody');
       const cards = document.getElementById('fleetCards');
-
-      if (data.iosToolchain) updateIosStatusPill(data.iosToolchain);
+      const sc = document.getElementById('fleetScroll');
+      if (!tbody || !cards) return;
 
       if (!fleet.length) {
         const emptyMsg = 'No Android or iOS devices connected. Plug in Android (USB Debugging ON) or iPhone (Trust This Computer), or connect a Wi-Fi / Tailscale IP above.';
@@ -1360,81 +1880,66 @@
         return;
       }
 
-      tbody.innerHTML = fleet.map(d => {
-        const isSel = selectedKeys.has(d.key);
-        const isLive = d.display === 'Live';
-        const isIos = d.platform === 'ios';
-        const batCls = d.battery !== null ? (d.battery < 20 ? 'red' : d.battery < 45 ? 'orange' : 'green') : '';
-        const tempCls = d.tempC !== null && d.tempC !== undefined ? (d.tempC >= 43 ? 'red' : d.tempC >= 39 ? 'orange' : '') : '';
-        const tempBadge = d.tempC !== null && d.tempC !== undefined ? ` <span class="chip ${tempCls}">${d.tempC}°C</span>` : '';
-        const grpBadge = d.group ? `<span class="chip purple" style="margin-left:5px">${d.group}</span>` : '';
-        const platBadge = isIos
-          ? '<span class="chip" style="margin-left:6px;background:rgba(255,255,255,0.12);color:#fff"> iOS</span>'
-          : '<span class="chip green" style="margin-left:6px">Android</span>';
+      if (!filteredFleetCache.length) {
+        const noMatch = 'No devices match current search / filter.';
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:22px;color:var(--muted)">${noMatch}</td></tr>`;
+        cards.innerHTML = `<div style="text-align:center;padding:18px;color:var(--muted);font-size:12px">${noMatch}</div>`;
+        return;
+      }
 
-        return `
-          <tr class="${isSel ? 'selected' : ''}" onclick="toggleRow('${d.key}')">
-            <td><input type="checkbox" ${isSel ? 'checked' : ''} onclick="event.stopPropagation();toggleRow('${d.key}')" /></td>
-            <td>
-              <div style="font-weight:600;color:var(--text);display:flex;align-items:center;gap:4px">
-                <span>${d.displayName}</span>
-                <button class="btn" style="padding:1px 5px;font-size:10px;opacity:0.75" title="Rename / Group" onclick="event.stopPropagation();editDeviceMeta('${escJs(d.key)}','${escJs(d.nickname||'')}','${escJs(d.group||'')}')">✎</button>
-                ${platBadge}${grpBadge}
-              </div>
-              <div class="mono" style="font-size:10.5px">${d.udid || d.key}</div>
-            </td>
-            <td class="mono">${d.android}</td>
-            <td>${d.usbState === 'Online' ? '<span class="chip green"><span class="dot"></span>Online</span>' : `<span class="chip">${d.usbState}</span>`}</td>
-            <td>${d.wifiState === 'Online' ? `<span class="chip purple">${d.wifiSerial}</span>` : (d.detectedWifiIp ? `<span class="chip">${d.detectedWifiIp}</span>` : '<span class="chip">Offline</span>')}</td>
-            <td>${d.battery !== null ? `<span class="chip ${batCls}">${d.battery}%${d.charging ? '⚡' : ''}</span>${tempBadge}` : '<span class="mono">—</span>'}</td>
-            <td class="mono">${d.ram}</td>
-            <td class="mono">${d.storage}</td>
-            <td>${isLive ? '<span class="chip blue"><span class="dot pulse"></span>Live</span>' : '<span class="chip">Idle</span>'}</td>
-            <td style="text-align:right">
-              ${d.online
-                ? (isLive
-                    ? `<button class="btn btn-red" style="padding:3px 9px;font-size:11px" onclick="event.stopPropagation();stopSingle('${d.key}')">Stop</button>`
-                    : `<button class="btn btn-blue" style="padding:3px 9px;font-size:11px" onclick="event.stopPropagation();startSingle('${d.key}')">${isIos ? 'AirPlay' : 'Mirror'}</button>`)
-                : '<span class="mono">—</span>'}
-            </td>
-          </tr>
-        `;
-      }).join('');
+      // Virtualized rendering for large fleets (>30 devices)
+      const total = filteredFleetCache.length;
+      const scrollTop = sc ? sc.scrollTop : 0;
+      const viewH = sc ? (sc.clientHeight || 360) : 360;
 
-      cards.innerHTML = fleet.map(d => {
-        const isSel = selectedKeys.has(d.key);
-        const isLive = d.display === 'Live';
-        const isIos = d.platform === 'ios';
-        const batCls = d.battery !== null ? (d.battery < 20 ? 'red' : d.battery < 45 ? 'orange' : 'green') : '';
-        const tempCls = d.tempC !== null && d.tempC !== undefined ? (d.tempC >= 43 ? 'red' : d.tempC >= 39 ? 'orange' : '') : '';
-        return `
-          <div class="dev-card ${isSel ? 'selected' : ''}" onclick="toggleRow('${d.key}')">
-            <div class="dev-card-top">
-              <input type="checkbox" ${isSel ? 'checked' : ''} onclick="event.stopPropagation();toggleRow('${d.key}')" />
-              <div class="dev-card-info">
-                <div class="dev-card-name">${isIos ? ' ' : ''}${d.displayName} <span style="opacity:0.6;font-size:10px;cursor:pointer" onclick="event.stopPropagation();editDeviceMeta('${escJs(d.key)}','${escJs(d.nickname||'')}','${escJs(d.group||'')}')">✎</span></div>
-                <div class="dev-card-sub">${d.udid || d.key} · ${isIos ? d.android : 'Android ' + d.android}</div>
-              </div>
-              ${d.online
-                ? (isLive
-                    ? `<button class="btn btn-red" style="padding:4px 10px;font-size:11px;flex-shrink:0" onclick="event.stopPropagation();stopSingle('${d.key}')">Stop</button>`
-                    : `<button class="btn btn-solid-blue" style="padding:4px 10px;font-size:11px;flex-shrink:0" onclick="event.stopPropagation();startSingle('${d.key}')">${isIos ? 'AirPlay' : 'Mirror'}</button>`)
-                : ''}
-            </div>
-            <div class="dev-card-chips">
-              ${isIos ? '<span class="chip" style="background:rgba(255,255,255,0.12);color:#fff">iOS</span>' : '<span class="chip green">Android</span>'}
-              ${d.group ? `<span class="chip purple">${d.group}</span>` : ''}
-              ${d.usbState === 'Online' ? '<span class="chip green"><span class="dot"></span>USB</span>' : ''}
-              ${d.wifiState === 'Online' ? `<span class="chip purple">Wi-Fi</span>` : ''}
-              ${d.battery !== null ? `<span class="chip ${batCls}">${d.battery}%${d.charging ? '⚡' : ''}</span>` : ''}
-              ${d.tempC !== null && d.tempC !== undefined ? `<span class="chip ${tempCls}">${d.tempC}°C</span>` : ''}
-              <span class="chip">RAM ${d.ram}</span>
-              <span class="chip">Disk ${d.storage}</span>
-              ${isLive ? '<span class="chip blue"><span class="dot pulse"></span>Live</span>' : ''}
-            </div>
-          </div>
-        `;
-      }).join('');
+      if (total > 30) {
+        const rowH = 44;
+        const overscan = 6;
+        const start = Math.max(0, Math.floor(scrollTop / rowH) - overscan);
+        const end = Math.min(total, Math.ceil((scrollTop + viewH) / rowH) + overscan);
+        const topPad = start * rowH;
+        const botPad = Math.max(0, (total - end) * rowH);
+        const slice = filteredFleetCache.slice(start, end);
+
+        tbody.innerHTML =
+          (topPad > 0 ? `<tr style="height:${topPad}px"><td colspan="10" style="padding:0;border:none"></td></tr>` : '') +
+          slice.map(renderTableRow).join('') +
+          (botPad > 0 ? `<tr style="height:${botPad}px"><td colspan="10" style="padding:0;border:none"></td></tr>` : '');
+
+        const cardH = 88;
+        const cStart = Math.max(0, Math.floor(scrollTop / cardH) - overscan);
+        const cEnd = Math.min(total, Math.ceil((scrollTop + viewH) / cardH) + overscan);
+        const cTop = cStart * cardH;
+        const cBot = Math.max(0, (total - cEnd) * cardH);
+        cards.innerHTML =
+          (cTop > 0 ? `<div style="height:${cTop}px"></div>` : '') +
+          filteredFleetCache.slice(cStart, cEnd).map(renderDeviceCard).join('') +
+          (cBot > 0 ? `<div style="height:${cBot}px"></div>` : '');
+      } else {
+        tbody.innerHTML = filteredFleetCache.map(renderTableRow).join('');
+        cards.innerHTML = filteredFleetCache.map(renderDeviceCard).join('');
+      }
+    }
+
+    function onFleetScroll() {
+      if (filteredFleetCache.length > 30) renderFilteredFleet();
+    }
+
+    async function focusHdDevice(key) {
+      notify('Opening HD + Control mode...');
+      markDevicesStatus([key], 'running');
+      try {
+        const r = await api('/api/display/focus-hd', {
+          method: 'POST',
+          body: JSON.stringify({ key, ...getDisplayOpts(), gridMode: false, quality: 'hd1080' }),
+        });
+        notify(r.message);
+        markDevicesStatus([key], 'done', 'HD Live');
+        setTimeout(refreshFleet, 600);
+      } catch (e) {
+        markDevicesStatus([key], 'failed', e.message);
+        notify(e.message, true);
+      }
     }
 
     let lastIosTc = null;
@@ -1558,12 +2063,18 @@
     }
 
     async function runProTool(action, value = '') {
+      const targetKeys = getTargetDeviceKeys();
+      markDevicesStatus(targetKeys, 'running');
       notify(`Running ${action}...`);
       try {
         const r = await api('/api/tools/pro', { method: 'POST', body: JSON.stringify({ action, keys: Array.from(selectedKeys), value }) });
+        if (r.results) applyBulkResults(r.results);
         notify(r.message);
         refreshFleet();
-      } catch (e) { notify(e.message, true); }
+      } catch (e) {
+        markDevicesStatus(targetKeys, 'failed', e.message);
+        notify(e.message, true);
+      }
     }
 
     function openPushModal() {
@@ -1999,7 +2510,7 @@
       try {
         const r = await api('/api/devices/meta', {
           method: 'POST',
-          body: JSON.stringify({ key, nickname, group }),
+          body: JSON.stringify({ key, hwSerial: key, nickname, group }),
         });
         notify(r.message);
         refreshFleet();
@@ -2023,25 +2534,37 @@
     }
 
     async function sendSyncAction(action) {
+      const targetKeys = getTargetDeviceKeys();
+      markDevicesStatus(targetKeys, 'running');
       try {
         const r = await api('/api/pro/sync-action', {
           method: 'POST',
           body: JSON.stringify({ keys: Array.from(selectedKeys), action }),
         });
+        if (r.results) applyBulkResults(r.results);
         notify(r.message);
-      } catch (e) { notify(e.message, true); }
+      } catch (e) {
+        markDevicesStatus(targetKeys, 'failed', e.message);
+        notify(e.message, true);
+      }
     }
 
     async function sendBroadcastText(mode, pressEnter) {
       const text = document.getElementById('broadcastTextInput').value;
       if (!text.trim()) return notify('Enter text first.', true);
+      const targetKeys = getTargetDeviceKeys();
+      markDevicesStatus(targetKeys, 'running');
       try {
         const r = await api('/api/pro/broadcast-text', {
           method: 'POST',
           body: JSON.stringify({ keys: Array.from(selectedKeys), text, mode, pressEnter }),
         });
+        if (r.results) applyBulkResults(r.results);
         notify(r.message);
-      } catch (e) { notify(e.message, true); }
+      } catch (e) {
+        markDevicesStatus(targetKeys, 'failed', e.message);
+        notify(e.message, true);
+      }
     }
 
     async function loadBulkAppList() {
@@ -2059,33 +2582,67 @@
       }
     }
 
-    async function runBulkAppAction(action) {
-      const apkPath = document.getElementById('bulkApkPathInput').value.trim();
-      const packageName = document.getElementById('bulkPkgInput').value.trim();
-      if (action === 'uninstall' && !confirm(`Uninstall ${packageName} from selected phone(s)?`)) return;
-      if (action === 'clear_data' && !confirm(`Clear all data/logins of ${packageName} on selected phone(s)?`)) return;
+    async function executeBulkAppAction(action, packageName, apkPath) {
+      const targetKeys = getTargetDeviceKeys();
+      markDevicesStatus(targetKeys, 'running');
       notify(`Running ${action}...`);
       try {
         const r = await api('/api/pro/apps/action', {
           method: 'POST',
           body: JSON.stringify({ keys: Array.from(selectedKeys), action, packageName, apkPath }),
         });
+        if (r.results) applyBulkResults(r.results);
         notify(r.message);
-      } catch (e) { notify(e.message, true); }
+      } catch (e) {
+        markDevicesStatus(targetKeys, 'failed', e.message);
+        notify(e.message, true);
+      }
+    }
+
+    async function runBulkAppAction(action) {
+      const apkPath = document.getElementById('bulkApkPathInput').value.trim();
+      const packageName = document.getElementById('bulkPkgInput').value.trim();
+      if (action === 'clear_data') {
+        if (!packageName) return notify('Enter package name first.', true);
+        return openConfirmModal({
+          title: `Clear Data · ${packageName}`,
+          desc: 'This wipes all logins, caches, and local storage for this app on every listed device.',
+          devices: getAffectedDevicesList(),
+          typedWord: 'CONFIRM',
+          onConfirm: () => executeBulkAppAction(action, packageName, apkPath),
+        });
+      }
+      if (action === 'uninstall') {
+        if (!packageName) return notify('Enter package name first.', true);
+        return openConfirmModal({
+          title: `Uninstall · ${packageName}`,
+          desc: 'This permanently uninstalls the app from every listed device.',
+          devices: getAffectedDevicesList(),
+          typedWord: 'CONFIRM',
+          onConfirm: () => executeBulkAppAction(action, packageName, apkPath),
+        });
+      }
+      await executeBulkAppAction(action, packageName, apkPath);
     }
 
     async function runDistributeMedia() {
       const folderPath = document.getElementById('distFolderInput').value.trim();
       const mode = document.getElementById('distModeSelect').value;
       if (!folderPath) return notify('Enter a PC folder path first.', true);
+      const targetKeys = getTargetDeviceKeys();
+      markDevicesStatus(targetKeys, 'running');
       notify('Distributing media files...');
       try {
         const r = await api('/api/pro/distribute-media', {
           method: 'POST',
           body: JSON.stringify({ keys: Array.from(selectedKeys), folderPath, mode }),
         });
+        if (r.results) applyBulkResults(r.results);
         notify(r.message);
-      } catch (e) { notify(e.message, true); }
+      } catch (e) {
+        markDevicesStatus(targetKeys, 'failed', e.message);
+        notify(e.message, true);
+      }
     }
 
     async function refreshRecStatus() {
@@ -2128,30 +2685,378 @@
     }
 
     async function runIpRotate() {
+      const targetKeys = getTargetDeviceKeys();
+      markDevicesStatus(targetKeys, 'running');
       notify('Rotating 4G/5G IP (Airplane Mode 3s)...');
       try {
         const r = await api('/api/pro/ip-rotate', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys) }) });
+        if (r.results) applyBulkResults(r.results);
         notify(r.message);
-      } catch (e) { notify(e.message, true); }
+      } catch (e) {
+        markDevicesStatus(targetKeys, 'failed', e.message);
+        notify(e.message, true);
+      }
     }
 
     async function runSetProxy(clear) {
       const proxy = clear ? ':0' : document.getElementById('proxyHostInput').value.trim();
       if (!clear && !proxy) return notify('Enter host:port first.', true);
+      const targetKeys = getTargetDeviceKeys();
+      markDevicesStatus(targetKeys, 'running');
       try {
         const r = await api('/api/pro/proxy', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys), proxy }) });
+        if (r.results) applyBulkResults(r.results);
         notify(r.message);
-      } catch (e) { notify(e.message, true); }
+      } catch (e) {
+        markDevicesStatus(targetKeys, 'failed', e.message);
+        notify(e.message, true);
+      }
     }
 
     async function runRebootDevices() {
-      if (!confirm('Reboot selected Android device(s)?')) return;
+      openConfirmModal({
+        title: 'Reboot Android Devices',
+        desc: 'All listed devices will immediately reboot and temporarily disconnect.',
+        devices: getAffectedDevicesList(),
+        typedWord: 'CONFIRM',
+        onConfirm: async () => {
+          const targetKeys = getTargetDeviceKeys();
+          markDevicesStatus(targetKeys, 'running');
+          try {
+            const r = await api('/api/pro/reboot', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys) }) });
+            if (r.results) applyBulkResults(r.results);
+            notify(r.message);
+          } catch (e) {
+            markDevicesStatus(targetKeys, 'failed', e.message);
+            notify(e.message, true);
+          }
+        },
+      });
+    }
+
+    // --- Safety Confirm Modal (Affected Devices + Optional Typed Confirmation) ---
+    function getAffectedDevicesList(includeAllLive = false) {
+      if (includeAllLive) {
+        const live = fleet.filter((d) => d.display === 'Live');
+        return live.length ? live : fleet.filter((d) => d.online);
+      }
+      if (selectedKeys.size) {
+        return fleet.filter((d) => selectedKeys.has(d.key));
+      }
+      return fleet.filter((d) => d.online && d.platform !== 'ios');
+    }
+
+    function openConfirmModal({ title, desc, devices, typedWord = '', onConfirm }) {
+      pendingConfirmAction = onConfirm;
+      pendingConfirmWord = typedWord || '';
+      document.getElementById('confirmTitle').textContent = title || 'Confirm Action';
+      document.getElementById('confirmDesc').textContent = desc || '';
+      const listEl = document.getElementById('confirmDevices');
+      const devs = devices || [];
+      listEl.innerHTML = devs.length
+        ? devs.map((d, i) => `<div>${i + 1}. ${d.displayName} <span style="color:var(--muted)">(${d.key})</span></div>`).join('')
+        : '<div style="color:var(--muted)">No matching online devices.</div>';
+
+      const typeWrap = document.getElementById('confirmTypeWrap');
+      const typeInput = document.getElementById('confirmTypeInput');
+      const proceedBtn = document.getElementById('confirmProceedBtn');
+      typeInput.value = '';
+
+      if (pendingConfirmWord) {
+        document.getElementById('confirmTypeLabel').textContent = `Type ${pendingConfirmWord} to proceed:`;
+        typeWrap.style.display = 'flex';
+        proceedBtn.disabled = true;
+      } else {
+        typeWrap.style.display = 'none';
+        proceedBtn.disabled = false;
+      }
+
+      document.getElementById('confirmModal').classList.add('open');
+      if (pendingConfirmWord) setTimeout(() => typeInput.focus(), 40);
+    }
+
+    function checkConfirmTyped() {
+      const val = document.getElementById('confirmTypeInput').value.trim();
+      document.getElementById('confirmProceedBtn').disabled = val !== pendingConfirmWord;
+    }
+
+    async function executeConfirmedAction() {
+      if (pendingConfirmWord && document.getElementById('confirmTypeInput').value.trim() !== pendingConfirmWord) return;
+      const fn = pendingConfirmAction;
+      pendingConfirmAction = null;
+      pendingConfirmWord = '';
+      document.getElementById('confirmModal').classList.remove('open');
+      if (typeof fn === 'function') await fn();
+    }
+
+    function confirmStopAll() {
+      openConfirmModal({
+        title: 'Stop All Live Mirrors',
+        desc: 'This will close every active scrcpy & AirPlay mirroring window across your fleet.',
+        devices: getAffectedDevicesList(true),
+        onConfirm: () => stopAll(),
+      });
+    }
+
+    function confirmFixFb() {
+      openConfirmModal({
+        title: 'Fix Facebook Crash',
+        desc: 'Force-stops Facebook, trims cache, and relaunches cleanly on the listed devices.',
+        devices: getAffectedDevicesList(false),
+        onConfirm: () => runProTool('fix_fb_crash'),
+      });
+    }
+
+    // --- Activity Log Drawer ---
+    async function openActivityDrawer() {
+      document.getElementById('activityDrawer').classList.add('open');
+      await refreshActivityLog();
+    }
+
+    async function refreshActivityLog() {
+      const el = document.getElementById('activityList');
+      if (!el) return;
+      el.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:10px">Loading activity...</div>';
       try {
-        const r = await api('/api/pro/reboot', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys) }) });
-        notify(r.message);
+        const r = await api('/api/activity?limit=250');
+        const rows = r.entries || [];
+        el.innerHTML = rows.length
+          ? rows.map((e) => {
+              const cls = e.status === 'ok' ? 'green' : (e.status === 'fail' ? 'red' : 'orange');
+              const ts = (e.timestamp || '').replace('T', ' ').slice(0, 19);
+              const info = e.output || e.detail || '';
+              return `
+                <div class="act-row">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                    <span style="font-weight:600;color:var(--text)">${e.device || 'fleet'} · ${e.action}</span>
+                    <span class="chip ${cls}">${e.status}${e.ms ? ' · ' + e.ms + 'ms' : ''}</span>
+                  </div>
+                  <div class="mono" style="font-size:10px;color:var(--muted);margin-top:2px">${ts}${info ? ' — ' + info : ''}</div>
+                </div>
+              `;
+            }).join('')
+          : '<div style="color:var(--muted);font-size:12px;padding:16px;text-align:center">No activity logged yet.</div>';
+      } catch (e) {
+        el.innerHTML = `<div style="color:var(--red);font-size:12px;padding:10px">${e.message}</div>`;
+      }
+    }
+
+    async function clearActivityLogUi() {
+      try {
+        await api('/api/activity/clear', { method: 'POST', body: '{}' });
+        await refreshActivityLog();
+        notify('Activity log cleared.');
       } catch (e) { notify(e.message, true); }
     }
 
+    // --- Settings & Profiles Modal (config.json) ---
+    async function openSettingsModal() {
+      document.getElementById('settingsModal').classList.add('open');
+      try {
+        const r = await api('/api/config');
+        appConfig = r.config || r;
+      } catch (_) {}
+      document.getElementById('cfgConcurrency').value = String(appConfig.concurrency || 6);
+      document.getElementById('cfgAutoReconnect').checked = appConfig.autoReconnect !== false;
+      renderProfilesList();
+    }
+
+    async function saveSettingsFromModal() {
+      const conc = Math.max(1, Math.min(24, parseInt(document.getElementById('cfgConcurrency').value, 10) || 6));
+      const autoReconnect = document.getElementById('cfgAutoReconnect').checked;
+      try {
+        const r = await api('/api/config', {
+          method: 'POST',
+          body: JSON.stringify({ concurrency: conc, autoReconnect }),
+        });
+        appConfig = r.config || r;
+        notify(`Saved to config.json (Concurrency: ${conc})`);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    function renderProfilesList() {
+      const el = document.getElementById('profilesList');
+      const list = appConfig.profiles || [];
+      el.innerHTML = list.length
+        ? list.map((p, idx) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:#09090b;border:1px solid var(--border);border-radius:8px">
+              <div style="min-width:0">
+                <div style="font-size:12px;font-weight:600;color:var(--text)">${p.name}</div>
+                <div class="mono" style="font-size:10px">${p.quality || 'hd1080'} · ${p.screenOff ? 'Screen OFF' : 'Screen ON'} · ${p.fleetView || 'auto'} · Conc ${p.concurrency || 6}</div>
+              </div>
+              <div style="display:flex;gap:4px;flex-shrink:0">
+                <button class="btn btn-blue" style="padding:3px 8px;font-size:10.5px" onclick="applyProfile(${idx})">Apply</button>
+                <button class="btn btn-red" style="padding:3px 7px;font-size:10.5px" onclick="deleteProfile(${idx})">✕</button>
+              </div>
+            </div>
+          `).join('')
+        : '<div style="color:var(--muted);font-size:12px;padding:10px;text-align:center">No saved profiles yet.</div>';
+    }
+
+    async function saveCurrentAsProfile() {
+      const name = document.getElementById('newProfileName').value.trim();
+      if (!name) return notify('Enter a profile name first.', true);
+      const profiles = Array.isArray(appConfig.profiles) ? [...appConfig.profiles] : [];
+      const profile = {
+        name,
+        quality: document.getElementById('quality').value,
+        screenOff: document.getElementById('screenOffMode').value === 'off',
+        fleetView: fleetViewMode,
+        concurrency: Math.max(1, Math.min(24, parseInt(document.getElementById('cfgConcurrency').value, 10) || 6)),
+        autoReconnect: document.getElementById('cfgAutoReconnect').checked,
+      };
+      const existing = profiles.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
+      if (existing >= 0) profiles[existing] = profile;
+      else profiles.push(profile);
+      try {
+        const r = await api('/api/config', { method: 'POST', body: JSON.stringify({ profiles }) });
+        appConfig = r.config || r;
+        document.getElementById('newProfileName').value = '';
+        renderProfilesList();
+        notify(`Saved profile "${name}"`);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function applyProfile(idx) {
+      const p = (appConfig.profiles || [])[idx];
+      if (!p) return;
+      try {
+        const r = await api('/api/config', {
+          method: 'POST',
+          body: JSON.stringify({
+            quality: p.quality,
+            screenOff: p.screenOff,
+            fleetView: p.fleetView,
+            concurrency: p.concurrency,
+            autoReconnect: p.autoReconnect,
+          }),
+        });
+        appConfig = r.config || r;
+        applyConfigToUi(appConfig);
+        document.getElementById('cfgConcurrency').value = String(appConfig.concurrency || 6);
+        document.getElementById('cfgAutoReconnect').checked = appConfig.autoReconnect !== false;
+        notify(`Applied profile "${p.name}"`);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function deleteProfile(idx) {
+      const profiles = (appConfig.profiles || []).filter((_, i) => i !== idx);
+      try {
+        const r = await api('/api/config', { method: 'POST', body: JSON.stringify({ profiles }) });
+        appConfig = r.config || r;
+        renderProfilesList();
+        notify('Profile removed.');
+      } catch (e) { notify(e.message, true); }
+    }
+
+    // --- Ctrl+K Command Palette ---
+    function getCmdkCommands() {
+      return [
+        { label: 'Start Selected', group: 'Display', run: () => startSelected() },
+        { label: 'Stop Selected', group: 'Display', run: () => stopSelected() },
+        { label: 'Start All Online', group: 'Display', run: () => startAllOnline() },
+        { label: 'Stop All Live Mirrors', group: 'Display', run: () => confirmStopAll() },
+        { label: 'Refresh Devices', group: 'Display', run: () => refreshFleet() },
+        { label: 'Switch to Grid Mode (540p 20fps)', group: 'Display', run: () => { document.getElementById('quality').value = 'grid'; persistUiConfig(); notify('Grid Mode (540p 20fps) enabled'); } },
+        { label: 'Switch to HD 1080p Mode', group: 'Display', run: () => { document.getElementById('quality').value = 'hd1080'; persistUiConfig(); notify('HD 1080p enabled'); } },
+        { label: 'Toggle Compact Table View', group: 'View', run: () => setFleetView('table') },
+        { label: 'Toggle Cards View', group: 'View', run: () => setFleetView('cards') },
+        { label: 'Filter: All Devices', group: 'Filter', run: () => setQuickFilter('all') },
+        { label: 'Filter: Online Only', group: 'Filter', run: () => setQuickFilter('online') },
+        { label: 'Filter: Offline Only', group: 'Filter', run: () => setQuickFilter('offline') },
+        { label: 'Filter: Battery < 20%', group: 'Filter', run: () => setQuickFilter('low_bat') },
+        { label: 'Filter: Temp ≥ 40°C', group: 'Filter', run: () => setQuickFilter('hot') },
+        { label: 'Select All Devices', group: 'Selection', run: () => selectAll() },
+        { label: 'Clear Selection', group: 'Selection', run: () => clearSelection() },
+        { label: 'Link Selected USB to Wi-Fi ADB', group: 'Pro Tools', run: () => linkWifi() },
+        { label: 'Mute All Selected', group: 'Pro Tools', run: () => runProTool('mute_all') },
+        { label: 'Screens Off (Sleep)', group: 'Pro Tools', run: () => runProTool('screens_off') },
+        { label: 'Toggle Dark Mode', group: 'Pro Tools', run: () => runProTool('dark_mode') },
+        { label: 'Wake & Unlock Phone', group: 'Pro Tools', run: () => openUnlockModal() },
+        { label: 'Push File to Devices', group: 'Pro Tools', run: () => openPushModal() },
+        { label: 'Fix Facebook Crash', group: 'Pro Tools', run: () => confirmFixFb() },
+        { label: 'Open App Cloner Pro', group: 'Tools', run: () => openFbClonerModal() },
+        { label: 'Open Storage Analyzer & Cleaner', group: 'Tools', run: () => openStorageModal() },
+        { label: 'Open Power Command Suite', group: 'Tools', run: () => openPowerSuiteModal() },
+        { label: 'Open Activity Log & CSV Export', group: 'System', run: () => openActivityDrawer() },
+        { label: 'Open Settings & Profiles (config.json)', group: 'System', run: () => openSettingsModal() },
+        { label: 'Open iOS AirPlay / USB Setup', group: 'System', run: () => openIosSetupModal() },
+        { label: 'Rotate 4G/5G IP (Airplane Mode)', group: 'Network', run: () => runIpRotate() },
+        { label: 'Reboot Selected Devices', group: 'Power', run: () => runRebootDevices() },
+        { label: 'Take Screenshot', group: 'Quick Apps', run: () => takeScreenshot() },
+        { label: 'View Gmail Accounts', group: 'Quick Apps', run: () => viewAccounts() },
+      ];
+    }
+
+    function openCmdPalette() {
+      const m = document.getElementById('cmdkModal');
+      const inp = document.getElementById('cmdkInput');
+      cmdkActiveIdx = 0;
+      inp.value = '';
+      m.classList.add('open');
+      renderCmdk();
+      setTimeout(() => inp.focus(), 30);
+    }
+
+    function getFilteredCmdk() {
+      const q = (document.getElementById('cmdkInput')?.value || '').trim().toLowerCase();
+      const cmds = getCmdkCommands();
+      if (!q) return cmds;
+      return cmds.filter((c) => `${c.label} ${c.group}`.toLowerCase().includes(q));
+    }
+
+    function renderCmdk() {
+      const list = getFilteredCmdk();
+      if (cmdkActiveIdx >= list.length) cmdkActiveIdx = 0;
+      const el = document.getElementById('cmdkList');
+      el.innerHTML = list.length
+        ? list.map((c, i) => `
+            <div class="cmdk-item ${i === cmdkActiveIdx ? 'active' : ''}" onclick="runCmdkIdx(${i})">
+              <span>${c.label}</span>
+              <span class="chip">${c.group}</span>
+            </div>
+          `).join('')
+        : '<div style="color:var(--muted);font-size:12px;padding:12px;text-align:center">No matching command.</div>';
+    }
+
+    function runCmdkIdx(i) {
+      const list = getFilteredCmdk();
+      const item = list[i];
+      document.getElementById('cmdkModal').classList.remove('open');
+      if (item && typeof item.run === 'function') item.run();
+    }
+
+    function handleCmdkKey(e) {
+      const list = getFilteredCmdk();
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        cmdkActiveIdx = (cmdkActiveIdx + 1) % Math.max(1, list.length);
+        renderCmdk();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        cmdkActiveIdx = (cmdkActiveIdx - 1 + Math.max(1, list.length)) % Math.max(1, list.length);
+        renderCmdk();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        runCmdkIdx(cmdkActiveIdx);
+      } else if (e.key === 'Escape') {
+        document.getElementById('cmdkModal').classList.remove('open');
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openCmdPalette();
+      } else if (e.key === 'Escape') {
+        ['cmdkModal', 'confirmModal', 'settingsModal'].forEach((id) => {
+          document.getElementById(id)?.classList.remove('open');
+        });
+        document.getElementById('activityDrawer')?.classList.remove('open');
+      }
+    });
+
+    loadAppConfig();
     refreshFleet();
     setInterval(refreshFleet, 5000);
   </script>

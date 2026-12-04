@@ -8,8 +8,9 @@ const fbBuilder = require('./fb-apk-builder');
 const nativeCloner = require('./native-apk-cloner');
 const iosBridge = require('./ios-bridge');
 const proFeatures = require('./pro-features');
+const adbRunner = require('./adb-runner');
 
-const PORT = 3847;
+const PORT = parseInt(process.env.PORT, 10) || 3847;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SCREENSHOTS_DIR = path.join(__dirname, 'screenshots');
 const PULLED_FILES_DIR = path.join(__dirname, 'pulled_files');
@@ -53,10 +54,26 @@ const ADB_BIN = SCRCPY_DIR ? path.join(SCRCPY_DIR, 'adb.exe') : 'adb';
 const SCRCPY_BIN = SCRCPY_DIR ? path.join(SCRCPY_DIR, 'scrcpy.exe') : 'scrcpy';
 const SCRCPY_NOCONSOLE_VBS = SCRCPY_DIR ? path.join(SCRCPY_DIR, 'scrcpy-noconsole.vbs') : '';
 
-// Track active scrcpy mirror processes: key (deviceKey) -> { proc, serial }
+// Track active & supervised scrcpy mirror processes: key (hwSerial) -> { serial, device, opts, crashCount, lastStartedAt, desiredLive, mode }
 const mirrors = new Map();
+// Track known Wi-Fi / Tailscale targets for 10s auto-reconnect watchdog: hwSerial -> { ip, model, lastSeen }
+const knownWifiTargets = new Map();
+const reconnectingKeys = new Set();
+const supervisorAlerts = [];
+let alertSeq = 1;
 let cachedScreens = [{ id: 0, label: 'Screen 1 (1920x1080) [Primary]', x: 0, y: 0, width: 1920, height: 1080 }];
 let darkModeState = false;
+
+function pushAlert(deviceKey, deviceName, message) {
+  supervisorAlerts.unshift({
+    id: alertSeq++,
+    ts: new Date().toISOString(),
+    key: deviceKey,
+    device: deviceName,
+    message,
+  });
+  if (supervisorAlerts.length > 30) supervisorAlerts.length = 30;
+}
 
 function runAdb(args, timeoutMs = 12000) {
   return new Promise((resolve, reject) => {
@@ -265,24 +282,65 @@ async function listFleet() {
     }
   }
 
-  // Sync live mirror state directly from running scrcpy.exe processes
+  // Sync live mirror state directly from running scrcpy.exe processes (preserve supervised entries for crash watchdog)
   const liveSerials = await getRunningScrcpySerials();
   for (const [k, m] of mirrors.entries()) {
     const dev = byKey.get(k);
-    if (!dev || !dev.online || !liveSerials.has(m.serial)) {
+    if (!dev || !dev.online) {
+      if (!m.desiredLive) mirrors.delete(k);
+    } else if (!liveSerials.has(m.serial) && !m.desiredLive) {
       mirrors.delete(k);
     }
   }
   for (const dev of byKey.values()) {
-    if (dev.usbSerial && liveSerials.has(dev.usbSerial)) mirrors.set(dev.key, { serial: dev.usbSerial });
-    else if (dev.wifiSerial && liveSerials.has(dev.wifiSerial)) mirrors.set(dev.key, { serial: dev.wifiSerial });
+    // Remember Wi-Fi / Tailscale endpoints keyed by hardware serial for auto-reconnect watchdog
+    if (dev.wifiSerial && dev.wifiState === 'Online') {
+      knownWifiTargets.set(dev.key, { ip: dev.wifiSerial, model: dev.model, lastSeen: Date.now() });
+      reconnectingKeys.delete(dev.key);
+    }
+    if (dev.usbSerial && liveSerials.has(dev.usbSerial)) {
+      if (!mirrors.has(dev.key)) mirrors.set(dev.key, { serial: dev.usbSerial, desiredLive: true, crashCount: 0, lastStartedAt: Date.now(), mode: 'hd' });
+    } else if (dev.wifiSerial && liveSerials.has(dev.wifiSerial)) {
+      if (!mirrors.has(dev.key)) mirrors.set(dev.key, { serial: dev.wifiSerial, desiredLive: true, crashCount: 0, lastStartedAt: Date.now(), mode: 'hd' });
+    }
   }
 
-  const androidDevices = Array.from(byKey.values()).map((d) => ({
-    ...d,
-    platform: 'android',
-    display: mirrors.has(d.key) ? 'Live' : 'Stopped',
-  }));
+  // Include offline Wi-Fi/Tailscale devices currently in Reconnecting... state
+  for (const [hwKey, info] of knownWifiTargets.entries()) {
+    if (!byKey.has(hwKey)) {
+      byKey.set(hwKey, {
+        key: hwKey,
+        hwSerial: hwKey,
+        model: info.model || info.ip,
+        android: '—',
+        usbSerial: null,
+        usbState: 'Offline',
+        wifiSerial: info.ip,
+        wifiState: reconnectingKeys.has(hwKey) ? 'Reconnecting' : 'Offline',
+        detectedWifiIp: info.ip,
+        battery: null,
+        tempC: null,
+        charging: false,
+        ram: '—',
+        storage: '—',
+        online: false,
+        reconnecting: reconnectingKeys.has(hwKey),
+        display: 'Stopped',
+      });
+    }
+  }
+
+  const androidDevices = Array.from(byKey.values()).map((d) => {
+    const mInfo = mirrors.get(d.key);
+    return {
+      ...d,
+      hwSerial: d.key,
+      platform: 'android',
+      reconnecting: Boolean(d.reconnecting || reconnectingKeys.has(d.key)),
+      mirrorMode: mInfo ? (mInfo.mode || 'hd') : null,
+      display: (mInfo && liveSerials.has(mInfo.serial)) ? 'Live' : 'Stopped',
+    };
+  });
 
   const metaMap = proFeatures.loadDeviceMeta();
   const combined = [...androidDevices, ...iosDevices].map((d, idx) => {
@@ -357,12 +415,15 @@ async function startMirrorForDevice(device, opts = {}) {
   mirrors.delete(device.key);
   await new Promise((r) => setTimeout(r, 250));
 
-  const q = QUALITY_PRESETS[opts.quality || 'hd1080'] || QUALITY_PRESETS.hd1080;
+  const isGrid = Boolean(opts.gridMode);
+  const q = isGrid
+    ? { maxSize: 540, bitRate: '2M', maxFps: 20 }
+    : (QUALITY_PRESETS[opts.quality || 'hd1080'] || QUALITY_PRESETS.hd1080);
   const args = [
     '-s', serial,
     '--stay-awake',
     '--no-audio',
-    '--window-title', device.displayName,
+    '--window-title', isGrid ? `[Grid] ${device.displayName}` : device.displayName,
     '-m', String(q.maxSize),
     '-b', q.bitRate,
     '--max-fps', String(q.maxFps),
@@ -374,7 +435,16 @@ async function startMirrorForDevice(device, opts = {}) {
   if (typeof opts.height === 'number') args.push('--window-height', String(Math.round(opts.height)));
 
   // Launch scrcpy via ShellExecute (Start-Process wscript.exe scrcpy-noconsole.vbs): ZERO black console pop-up, 100% visible phone screen!
-  mirrors.set(device.key, { serial });
+  const prevCrash = opts._crashCount || 0;
+  mirrors.set(device.key, {
+    serial,
+    device,
+    opts: { ...opts, _crashCount: undefined },
+    crashCount: prevCrash,
+    lastStartedAt: Date.now(),
+    desiredLive: true,
+    mode: isGrid ? 'grid' : 'hd',
+  });
   const psQuote = (a) => `"${String(a).replace(/"/g, '\\"')}"`;
   if (SCRCPY_NOCONSOLE_VBS && fs.existsSync(SCRCPY_NOCONSOLE_VBS)) {
     const argStr = [SCRCPY_NOCONSOLE_VBS, ...args].map(psQuote).join(' ');
@@ -389,6 +459,14 @@ async function startMirrorForDevice(device, opts = {}) {
     });
     child.unref();
   }
+  adbRunner.recordActivity({
+    device: device.displayName || device.model,
+    key: device.key,
+    action: isGrid ? 'mirror_grid' : 'mirror_hd',
+    status: 'ok',
+    ms: 0,
+    output: `Started ${q.maxSize}p @ ${q.maxFps}fps`,
+  });
   return { ok: true };
 }
 
@@ -463,9 +541,48 @@ const server = http.createServer(async (req, res) => {
     // Pro Command Suite routes (nicknames, broadcast text, sync pad, bulk apps, screen recorder, IP rotator, media distributor, reboot)
     if (pathname.startsWith('/api/pro/') || pathname === '/api/devices/meta') {
       const handled = await proFeatures.handleProRoute({
-        pathname, method: req.method, req, res, readJsonBody, sendJson, listFleet, pickSerial, runAdb, ADB_BIN,
+        pathname, method: req.method, req, res, readJsonBody, sendJson, listFleet, pickSerial, runAdb, ADB_BIN, adbRunner,
       });
       if (handled !== false) return;
+    }
+
+    // Config & Profiles persistence (config.json)
+    if (pathname === '/api/config' && req.method === 'GET') {
+      return sendJson(res, 200, { ok: true, config: adbRunner.loadConfig() });
+    }
+    if (pathname === '/api/config' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const config = adbRunner.saveConfig(body);
+      return sendJson(res, 200, { ok: true, config, message: 'Settings & profiles saved' });
+    }
+
+    // Activity Log & CSV export
+    if (pathname === '/api/activity' && req.method === 'GET') {
+      const limit = parseInt(url.searchParams.get('limit') || '200', 10) || 200;
+      return sendJson(res, 200, { ok: true, entries: adbRunner.getActivityLog(limit) });
+    }
+    if (pathname === '/api/activity/csv' && req.method === 'GET') {
+      const csv = adbRunner.exportActivityCsv();
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="mobile-control-activity.csv"',
+      });
+      return res.end(csv);
+    }
+    if (pathname === '/api/activity/clear' && req.method === 'POST') {
+      adbRunner.clearActivityLog();
+      return sendJson(res, 200, { ok: true, message: 'Activity log cleared' });
+    }
+
+    // Dismiss supervisor alerts
+    if (pathname === '/api/alerts/dismiss' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      if (body.all) supervisorAlerts.length = 0;
+      else if (body.id) {
+        const idx = supervisorAlerts.findIndex((a) => a.id === body.id);
+        if (idx >= 0) supervisorAlerts.splice(idx, 1);
+      }
+      return sendJson(res, 200, { ok: true, alerts: supervisorAlerts });
     }
 
     if (pathname === '/api/fleet' && req.method === 'GET') {
@@ -473,7 +590,14 @@ const server = http.createServer(async (req, res) => {
         listFleet(),
         iosBridge.detectToolchain(),
       ]);
-      return sendJson(res, 200, { devices, screens: cachedScreens, pcIps: getPcIps(), iosToolchain });
+      return sendJson(res, 200, {
+        devices,
+        screens: cachedScreens,
+        pcIps: getPcIps(),
+        iosToolchain,
+        alerts: supervisorAlerts,
+        config: adbRunner.loadConfig(),
+      });
     }
 
     if (pathname === '/api/ios/status' && req.method === 'GET') {
@@ -512,6 +636,34 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 500, { ok: false, error: errors[0] });
       }
       return sendJson(res, 200, { ok: true, count: launched, message: messages.join(' | ') || `Started ${launched} display(s)` });
+    }
+
+    if (pathname === '/api/display/focus-hd' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const fleet = await listFleet();
+      const dev = fleet.find((d) => d.key === body.key && d.online);
+      if (!dev) return sendJson(res, 400, { error: 'Device not online' });
+      if (dev.platform === 'ios') {
+        const resI = await iosBridge.startAirPlayMirror('Mobile Control Studio');
+        return sendJson(res, resI.ok ? 200 : 500, resI);
+      }
+      const screen = cachedScreens[body.screenId || 0] || cachedScreens[0];
+      const h = Math.min(screen.height - 40, 880);
+      const w = Math.round(h * 0.47);
+      const resA = await startMirrorForDevice(dev, {
+        ...body,
+        gridMode: false,
+        quality: body.quality || 'hd1080',
+        x: screen.x + Math.round((screen.width - w) / 2),
+        y: screen.y + 20,
+        width: w,
+        height: h,
+      });
+      return sendJson(res, resA.ok ? 200 : 500, {
+        ok: resA.ok,
+        error: resA.error,
+        message: resA.ok ? `Opened HD + Control mode for ${dev.displayName}` : resA.error,
+      });
     }
 
     if (pathname === '/api/display/stop' && req.method === 'POST') {
@@ -584,8 +736,14 @@ const server = http.createServer(async (req, res) => {
       const raw = (body.address || '').trim();
       if (!raw) return sendJson(res, 400, { error: 'IP address required' });
       const addr = raw.includes(':') ? raw : `${raw}:5555`;
-      const out = await runAdb(['connect', addr], 8000);
+      const out = await adbRunner.runAdbWithRetry(ADB_BIN, ['connect', addr], { timeoutMs: 8000, retries: 1 });
       const ok = out.toLowerCase().includes('connected');
+      if (ok) {
+        knownWifiTargets.set(addr, { ip: addr, model: addr, lastSeen: Date.now() });
+        adbRunner.recordActivity({ device: addr, key: addr, action: 'connect_ip', status: 'ok', output: out });
+      } else {
+        adbRunner.recordActivity({ device: addr, key: addr, action: 'connect_ip', status: 'fail', output: out });
+      }
       return sendJson(res, ok ? 200 : 400, { ok, message: out, error: ok ? undefined : out });
     }
 
@@ -601,71 +759,64 @@ const server = http.createServer(async (req, res) => {
 
       if (action === 'mute_all') {
         if (!androidTargets.length) return sendJson(res, 400, { error: 'Mute is Android-only (iOS restricts volume control over USB/Wi-Fi).' });
-        await Promise.all(androidTargets.map(async (d) => {
+        const results = await adbRunner.runBulkOnDevices(androidTargets, async (d) => {
           const s = pickSerial(d, 'auto');
-          await runAdb(['-s', s, 'shell', 'media volume --stream 3 --set 0; media volume --stream 2 --set 0; input keyevent 164']).catch(() => {});
-        }));
-        return sendJson(res, 200, { ok: true, message: `Muted ${androidTargets.length} Android device(s)` });
+          return adbRunner.runAdbWithRetry(ADB_BIN, ['-s', s, 'shell', 'media volume --stream 3 --set 0; media volume --stream 2 --set 0; input keyevent 164']);
+        }, { actionName: 'mute_all' });
+        const okCount = results.filter((r) => r.ok).length;
+        return sendJson(res, 200, { ok: okCount > 0, results, message: `Muted ${okCount}/${androidTargets.length} Android device(s)` });
       }
 
       if (action === 'screens_off') {
         if (!androidTargets.length) return sendJson(res, 400, { error: 'Remote Sleep is Android-only (iOS does not expose lock-screen API without MDM).' });
-        await Promise.all(androidTargets.map(async (d) => {
+        const results = await adbRunner.runBulkOnDevices(androidTargets, async (d) => {
           const s = pickSerial(d, 'auto');
-          await runAdb(['-s', s, 'shell', 'input keyevent KEYCODE_SLEEP']).catch(() => {});
-        }));
-        return sendJson(res, 200, { ok: true, message: `Screen OFF sent to ${androidTargets.length} Android device(s)` });
+          return adbRunner.runAdbWithRetry(ADB_BIN, ['-s', s, 'shell', 'input keyevent KEYCODE_SLEEP']);
+        }, { actionName: 'screens_off' });
+        const okCount = results.filter((r) => r.ok).length;
+        return sendJson(res, 200, { ok: okCount > 0, results, message: `Screen OFF sent to ${okCount}/${androidTargets.length} Android device(s)` });
       }
 
       if (action === 'dark_mode') {
         if (!androidTargets.length) return sendJson(res, 400, { error: 'Dark Mode toggle is Android-only.' });
         darkModeState = !darkModeState;
         const modeVal = darkModeState ? 'yes' : 'no';
-        await Promise.all(androidTargets.map(async (d) => {
+        const results = await adbRunner.runBulkOnDevices(androidTargets, async (d) => {
           const s = pickSerial(d, 'auto');
-          await runAdb(['-s', s, 'shell', `cmd uimode night ${modeVal}`]).catch(() => {});
-        }));
-        return sendJson(res, 200, { ok: true, message: `Dark Mode ${darkModeState ? 'ON' : 'OFF'} on ${androidTargets.length} Android device(s)` });
+          return adbRunner.runAdbWithRetry(ADB_BIN, ['-s', s, 'shell', `cmd uimode night ${modeVal}`]);
+        }, { actionName: `dark_mode_${modeVal}` });
+        const okCount = results.filter((r) => r.ok).length;
+        return sendJson(res, 200, { ok: okCount > 0, results, message: `Dark Mode ${darkModeState ? 'ON' : 'OFF'} on ${okCount}/${androidTargets.length} Android device(s)` });
       }
 
       if (action === 'wake_unlock') {
         if (!androidTargets.length) return sendJson(res, 400, { error: 'Wake & Unlock is Android-only.' });
         const pin = String(value || '').trim().replace(/[^a-zA-Z0-9!@#$%^&*._-]/g, '');
-        const warnings = [];
-        await Promise.all(androidTargets.map(async (d) => {
+        const results = await adbRunner.runBulkOnDevices(androidTargets, async (d) => {
           const s = pickSerial(d, 'auto');
-          try {
-            // Detect actual screen resolution so swipe works on MI / Redmi / Samsung / any aspect ratio
-            const wmOut = await runAdb(['-s', s, 'shell', 'wm size'], 4000).catch(() => '');
-            const m = wmOut.match(/(\d+)x(\d+)/);
-            const w = m ? parseInt(m[1], 10) : 1080;
-            const h = m ? parseInt(m[2], 10) : 2340;
-            const cx = Math.round(w * 0.5);
-            const y1 = Math.round(h * 0.85);
-            const y2 = Math.round(h * 0.22);
+          const wmOut = await runAdb(['-s', s, 'shell', 'wm size'], 4000).catch(() => '');
+          const m = wmOut.match(/(\d+)x(\d+)/);
+          const w = m ? parseInt(m[1], 10) : 1080;
+          const h = m ? parseInt(m[2], 10) : 2340;
+          const cx = Math.round(w * 0.5);
+          const y1 = Math.round(h * 0.85);
+          const y2 = Math.round(h * 0.22);
 
-            let cmd = `input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; sleep 0.45; input swipe ${cx} ${y1} ${cx} ${y2} 300`;
-            if (pin) {
-              cmd += `; sleep 0.45; input text ${pin}; sleep 0.2; input keyevent KEYCODE_ENTER`;
-            }
-            const out = await runAdb(['-s', s, 'shell', cmd], 8000);
-            if (/INJECT_EVENTS|SecurityException/i.test(out)) {
-              warnings.push(`${d.model}: MI/Xiaomi mein Developer options -> "USB debugging (Security settings)" ON karein.`);
-            }
-          } catch (e) {
-            if (/INJECT_EVENTS|SecurityException/i.test(e.message)) {
-              warnings.push(`${d.model}: MI/Xiaomi mein Developer options -> "USB debugging (Security settings)" ON karein.`);
-            }
+          let cmd = `input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; sleep 0.45; input swipe ${cx} ${y1} ${cx} ${y2} 300`;
+          if (pin) cmd += `; sleep 0.45; input text ${pin}; sleep 0.2; input keyevent KEYCODE_ENTER`;
+          const out = await adbRunner.runAdbWithRetry(ADB_BIN, ['-s', s, 'shell', cmd]);
+          if (/INJECT_EVENTS|SecurityException/i.test(out)) {
+            throw new Error('Enable Developer options -> USB debugging (Security settings)');
           }
-        }));
-        if (warnings.length) {
-          return sendJson(res, 400, { error: warnings.join(' | ') });
-        }
+          return out || 'Unlocked';
+        }, { actionName: pin ? 'wake_pin_unlock' : 'wake_unlock' });
+        const okCount = results.filter((r) => r.ok).length;
         return sendJson(res, 200, {
-          ok: true,
+          ok: okCount > 0,
+          results,
           message: pin
-            ? `Wake + PIN Unlock sent to ${androidTargets.length} Android device(s)`
-            : `Wake & Unlock sent to ${androidTargets.length} Android device(s)`,
+            ? `Wake + PIN Unlock: ${okCount}/${androidTargets.length} succeeded`
+            : `Wake & Unlock: ${okCount}/${androidTargets.length} succeeded`,
         });
       }
 
@@ -676,40 +827,43 @@ const server = http.createServer(async (req, res) => {
         }
         const fileName = path.basename(localPath);
         const dest = `/sdcard/Download/${fileName}`;
-        await Promise.all(targets.map(async (d) => {
+        const results = await adbRunner.runBulkOnDevices(targets, async (d) => {
           if (d.platform === 'ios') {
             await iosBridge.afcPush(d.udid, localPath, '/Downloads');
-            return;
+            return `iOS pushed ${fileName}`;
           }
           const s = pickSerial(d, 'auto');
-          await runAdb(['-s', s, 'push', localPath, dest], 120000);
+          await adbRunner.runAdbWithRetry(ADB_BIN, ['-s', s, 'push', localPath, dest], { timeoutMs: 120000, retries: 1 });
           await runAdb(['-s', s, 'shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', `file://${dest}`]).catch(() => {});
-        }));
-        return sendJson(res, 200, { ok: true, message: `Pushed "${fileName}" to ${targets.length} device(s)` });
+          return `Pushed ${fileName}`;
+        }, { actionName: 'push_file', timeoutMs: 120000 });
+        const okCount = results.filter((r) => r.ok).length;
+        return sendJson(res, 200, { ok: okCount > 0, results, message: `Pushed "${fileName}" to ${okCount}/${targets.length} device(s)` });
       }
 
       if (action === 'fix_fb_crash') {
         if (!androidTargets.length) return sendJson(res, 400, { error: 'Fix FB Crash is Android-only.' });
-        await Promise.all(androidTargets.map(async (d) => {
+        const results = await adbRunner.runBulkOnDevices(androidTargets, async (d) => {
           const s = pickSerial(d, 'auto');
-          // Safely force-stop FB & trim cache without wiping user login data
-          await runAdb(['-s', s, 'shell', 'am force-stop com.facebook.katana; am force-stop com.facebook.lite; pm trim-caches 256M']).catch(() => {});
-        }));
-        return sendJson(res, 200, { ok: true, message: `Reset Facebook & trimmed cache on ${androidTargets.length} Android device(s) (logins safe)` });
+          return adbRunner.runAdbWithRetry(ADB_BIN, ['-s', s, 'shell', 'am force-stop com.facebook.katana; am force-stop com.facebook.lite; pm trim-caches 256M']);
+        }, { actionName: 'fix_fb_crash' });
+        const okCount = results.filter((r) => r.ok).length;
+        return sendJson(res, 200, { ok: okCount > 0, results, message: `Reset Facebook & trimmed cache on ${okCount}/${androidTargets.length} Android device(s) (logins safe)` });
       }
 
       if (action === 'launch_app') {
         const pkg = (value || '').trim();
         if (!pkg || !/^[a-zA-Z0-9_.-]+$/.test(pkg)) return sendJson(res, 400, { error: 'Valid package/bundle ID required' });
-        await Promise.all(targets.map(async (d) => {
+        const results = await adbRunner.runBulkOnDevices(targets, async (d) => {
           if (d.platform === 'ios') {
-            await iosBridge.launchApp(d.udid, pkg).catch(() => {});
-            return;
+            await iosBridge.launchApp(d.udid, pkg);
+            return `Launched ${pkg} (iOS)`;
           }
           const s = pickSerial(d, 'auto');
-          await runAdb(['-s', s, 'shell', `monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`]).catch(() => {});
-        }));
-        return sendJson(res, 200, { ok: true, message: `Launched ${pkg} on ${targets.length} device(s)` });
+          return adbRunner.runAdbWithRetry(ADB_BIN, ['-s', s, 'shell', `monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`]);
+        }, { actionName: `launch:${pkg}` });
+        const okCount = results.filter((r) => r.ok).length;
+        return sendJson(res, 200, { ok: okCount > 0, results, message: `Launched ${pkg} on ${okCount}/${targets.length} device(s)` });
       }
 
       if (action === 'screenshot') {
@@ -1144,4 +1298,64 @@ Promise.all([
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Mobile Control Studio Pro running at http://127.0.0.1:${PORT}`);
   });
+
+  // Auto-Reconnect Watchdog (every 10s) for offline Wi-Fi / Tailscale devices
+  setInterval(async () => {
+    try {
+      const cfg = adbRunner.loadConfig();
+      if (!cfg.autoReconnect || knownWifiTargets.size === 0) return;
+      const out = await runAdb(['devices'], 5000).catch(() => '');
+      const onlineSerials = new Set(
+        out.split(/\r?\n/).slice(1).map((l) => l.trim().split(/\s+/)).filter((p) => p[1] === 'device').map((p) => p[0])
+      );
+      for (const [hwKey, info] of knownWifiTargets.entries()) {
+        if (!onlineSerials.has(info.ip)) {
+          reconnectingKeys.add(hwKey);
+          try {
+            const connOut = await adbRunner.runAdbWithRetry(ADB_BIN, ['connect', info.ip], { timeoutMs: 6000, retries: 1, backoffMs: 300 });
+            if (connOut.toLowerCase().includes('connected')) {
+              reconnectingKeys.delete(hwKey);
+              adbRunner.recordActivity({ device: info.model || info.ip, key: hwKey, action: 'auto_reconnect', status: 'ok', output: `Reconnected ${info.ip}` });
+            }
+          } catch (_) {
+            // Stay in reconnecting state until next 10s tick
+          }
+        } else {
+          reconnectingKeys.delete(hwKey);
+        }
+      }
+    } catch (_) {}
+  }, 10000);
+
+  // scrcpy Crash Supervisor (every 5s): auto-restart on crash (max 3), then raise alert
+  setInterval(async () => {
+    try {
+      if (mirrors.size === 0) return;
+      const liveSerials = await getRunningScrcpySerials();
+      const now = Date.now();
+      for (const [key, m] of mirrors.entries()) {
+        if (!m.desiredLive) continue;
+        if (now - (m.lastStartedAt || 0) < 4500) continue; // grace window for startup
+        if (!liveSerials.has(m.serial)) {
+          const nextCrash = (m.crashCount || 0) + 1;
+          const devName = (m.device && m.device.displayName) || key;
+          if (nextCrash <= 3 && m.device) {
+            adbRunner.recordActivity({
+              device: devName,
+              key,
+              action: 'scrcpy_watchdog',
+              status: 'warn',
+              output: `scrcpy crashed — auto-restarting (${nextCrash}/3)`,
+            });
+            startMirrorForDevice(m.device, { ...(m.opts || {}), _crashCount: nextCrash }).catch(() => {});
+          } else {
+            m.desiredLive = false;
+            const msg = `${devName}: scrcpy crashed 3 times — stopped auto-restart. Check USB/Wi-Fi cable.`;
+            pushAlert(key, devName, msg);
+            adbRunner.recordActivity({ device: devName, key, action: 'scrcpy_watchdog', status: 'fail', output: msg });
+          }
+        }
+      }
+    } catch (_) {}
+  }, 5000);
 });
