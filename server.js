@@ -1,4 +1,5 @@
 const http = require('http');
+const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
@@ -1056,9 +1057,35 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+function ensureAdbServerSilent() {
+  return new Promise((resolve) => {
+    const sock = net.createConnection({ host: '127.0.0.1', port: 5037 });
+    sock.setTimeout(500);
+    sock.on('connect', () => {
+      sock.destroy();
+      resolve();
+    });
+    const startSilent = () => {
+      sock.destroy();
+      try {
+        const child = spawn(ADB_BIN, ['-P', '5037', 'nodaemon', 'server'], {
+          cwd: SCRCPY_DIR || undefined,
+          detached: true,
+          windowsHide: true,
+          stdio: 'ignore',
+        });
+        child.unref();
+      } catch (_) {}
+      setTimeout(resolve, 600);
+    };
+    sock.on('error', startSilent);
+    sock.on('timeout', startSilent);
+  });
+}
+
 Promise.all([
   detectScreens(),
-  runAdb(['start-server']).catch(() => {}),
+  ensureAdbServerSilent(),
 ]).finally(() => {
   server.requestTimeout = 0;
   server.timeout = 0;
