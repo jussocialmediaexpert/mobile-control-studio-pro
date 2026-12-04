@@ -198,6 +198,7 @@ async function inspectTransport(serial, state, meta) {
 }
 
 async function listFleet() {
+  await ensureAdbServerSilent();
   const [out, iosDevices] = await Promise.all([
     runAdb(['devices', '-l']).catch(() => ''),
     iosBridge.listIosFleet().catch(() => []),
