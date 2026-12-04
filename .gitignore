@@ -5,6 +5,9 @@ pulled_apks/
 pulled_files/
 screenshots/
 tools/*.jar
+tools/*.msi
+tools/uxplay/
+*.zip
 
 # Logs & OS files
 *.log

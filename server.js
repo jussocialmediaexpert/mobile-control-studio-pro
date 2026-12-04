@@ -5,6 +5,7 @@ const { execFile, spawn } = require('child_process');
 const os = require('os');
 const fbBuilder = require('./fb-apk-builder');
 const nativeCloner = require('./native-apk-cloner');
+const iosBridge = require('./ios-bridge');
 
 const PORT = 3847;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -196,8 +197,11 @@ async function inspectTransport(serial, state, meta) {
 }
 
 async function listFleet() {
-  const out = await runAdb(['devices', '-l']);
-  const lines = out.split(/\r?\n/).slice(1).map((l) => l.trim()).filter(Boolean);
+  const [out, iosDevices] = await Promise.all([
+    runAdb(['devices', '-l']).catch(() => ''),
+    iosBridge.listIosFleet().catch(() => []),
+  ]);
+  const lines = out ? out.split(/\r?\n/).slice(1).map((l) => l.trim()).filter(Boolean) : [];
   const rawList = lines.map((line) => {
     const parts = line.split(/\s+/);
     const serial = parts[0];
@@ -268,13 +272,18 @@ async function listFleet() {
     else if (dev.wifiSerial && liveSerials.has(dev.wifiSerial)) mirrors.set(dev.key, { serial: dev.wifiSerial });
   }
 
-  const devices = Array.from(byKey.values()).map((d, idx) => ({
+  const androidDevices = Array.from(byKey.values()).map((d) => ({
     ...d,
-    displayName: `Device ${idx + 1} (${d.model})`,
+    platform: 'android',
     display: mirrors.has(d.key) ? 'Live' : 'Stopped',
   }));
 
-  return devices;
+  const combined = [...androidDevices, ...iosDevices].map((d, idx) => ({
+    ...d,
+    displayName: `Device ${idx + 1} (${d.model})`,
+  }));
+
+  return combined;
 }
 
 function pickSerial(device, mode) {
@@ -352,16 +361,13 @@ async function startMirrorForDevice(device, opts = {}) {
   if (typeof opts.width === 'number') args.push('--window-width', String(Math.round(opts.width)));
   if (typeof opts.height === 'number') args.push('--window-height', String(Math.round(opts.height)));
 
-  // Use official scrcpy-noconsole.vbs via wscript.exe: ZERO black console window, 100% visible phone screen!
+  // Launch scrcpy via ShellExecute (Start-Process wscript.exe scrcpy-noconsole.vbs): ZERO black console pop-up, 100% visible phone screen!
   mirrors.set(device.key, { serial });
+  const psQuote = (a) => `"${String(a).replace(/"/g, '\\"')}"`;
   if (SCRCPY_NOCONSOLE_VBS && fs.existsSync(SCRCPY_NOCONSOLE_VBS)) {
-    const child = spawn('wscript.exe', [SCRCPY_NOCONSOLE_VBS, ...args], {
-      cwd: SCRCPY_DIR,
-      detached: true,
-      windowsHide: true,
-      stdio: 'ignore',
-    });
-    child.unref();
+    const argStr = [SCRCPY_NOCONSOLE_VBS, ...args].map(psQuote).join(' ');
+    const psCmd = `Start-Process -FilePath 'wscript.exe' -ArgumentList '${argStr.replace(/'/g, "''")}' -WorkingDirectory '${SCRCPY_DIR.replace(/'/g, "''")}' -WindowStyle Normal`;
+    execFile('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psCmd], { windowsHide: true }, () => {});
   } else {
     const child = spawn(SCRCPY_BIN, args, {
       cwd: SCRCPY_DIR || undefined,
@@ -443,8 +449,16 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (pathname === '/api/fleet' && req.method === 'GET') {
-      const devices = await listFleet();
-      return sendJson(res, 200, { devices, screens: cachedScreens, pcIps: getPcIps() });
+      const [devices, iosToolchain] = await Promise.all([
+        listFleet(),
+        iosBridge.detectToolchain(),
+      ]);
+      return sendJson(res, 200, { devices, screens: cachedScreens, pcIps: getPcIps(), iosToolchain });
+    }
+
+    if (pathname === '/api/ios/status' && req.method === 'GET') {
+      const iosToolchain = await iosBridge.detectToolchain(true);
+      return sendJson(res, 200, { ok: true, iosToolchain });
     }
 
     if (pathname === '/api/display/start' && req.method === 'POST') {
@@ -452,11 +466,32 @@ const server = http.createServer(async (req, res) => {
       const fleet = await listFleet();
       const targetKeys = body.all ? null : new Set(body.keys || []);
       const targets = fleet.filter((d) => d.online && (!targetKeys || targetKeys.has(d.key)));
-      const { launched, errors } = await tileStart(targets, body);
+      const androidTargets = targets.filter((d) => d.platform !== 'ios');
+      const iosTargets = targets.filter((d) => d.platform === 'ios');
+
+      const messages = [];
+      let launched = 0;
+      const errors = [];
+
+      if (androidTargets.length) {
+        const resA = await tileStart(androidTargets, body);
+        launched += resA.launched;
+        errors.push(...resA.errors);
+        if (resA.launched) messages.push(`Started ${resA.launched} Android display(s)`);
+      }
+      if (iosTargets.length) {
+        const resI = await iosBridge.startAirPlayMirror('Mobile Control Studio');
+        if (resI.ok) {
+          launched += iosTargets.length;
+          messages.push(resI.message);
+        } else {
+          errors.push(resI.error);
+        }
+      }
       if (launched === 0 && errors.length) {
         return sendJson(res, 500, { ok: false, error: errors[0] });
       }
-      return sendJson(res, 200, { ok: true, count: launched, message: `Started ${launched} display(s)` });
+      return sendJson(res, 200, { ok: true, count: launched, message: messages.join(' | ') || `Started ${launched} display(s)` });
     }
 
     if (pathname === '/api/display/stop' && req.method === 'POST') {
@@ -466,9 +501,14 @@ const server = http.createServer(async (req, res) => {
         stopped = mirrors.size;
         mirrors.clear();
         killAllScrcpy();
+        if (iosBridge.stopAirPlayMirror()) stopped++;
       } else {
         for (const k of (body.keys || [])) {
-          if (stopMirrorByKey(k)) stopped++;
+          if (String(k).startsWith('ios:')) {
+            if (iosBridge.stopAirPlayMirror()) stopped++;
+          } else if (stopMirrorByKey(k)) {
+            stopped++;
+          }
         }
       }
       return sendJson(res, 200, { ok: true, stopped, message: `Stopped ${stopped} display(s)` });
@@ -485,6 +525,15 @@ const server = http.createServer(async (req, res) => {
       const pcIps = getPcIps().map((p) => p.ip);
       const results = [];
       for (const dev of targets) {
+        if (dev.platform === 'ios') {
+          try {
+            const msg = await iosBridge.enableWifiSync(dev.udid);
+            results.push(`${dev.model}: ${msg}`);
+          } catch (e) {
+            results.push(`${dev.model}: ${e.message}`);
+          }
+          continue;
+        }
         const ip = dev.detectedWifiIp ? dev.detectedWifiIp.split(':')[0] : null;
         if (!ip) {
           results.push(`${dev.model}: Phone Wi-Fi off hai`);
@@ -528,38 +577,44 @@ const server = http.createServer(async (req, res) => {
       const targets = fleet.filter((d) => d.online && (!targetKeys || targetKeys.has(d.key)));
       if (!targets.length) return sendJson(res, 400, { error: 'No online target devices.' });
 
+      const androidTargets = targets.filter((d) => d.platform !== 'ios');
+
       if (action === 'mute_all') {
-        await Promise.all(targets.map(async (d) => {
+        if (!androidTargets.length) return sendJson(res, 400, { error: 'Mute is Android-only (iOS restricts volume control over USB/Wi-Fi).' });
+        await Promise.all(androidTargets.map(async (d) => {
           const s = pickSerial(d, 'auto');
           await runAdb(['-s', s, 'shell', 'media volume --stream 3 --set 0; media volume --stream 2 --set 0; input keyevent 164']).catch(() => {});
         }));
-        return sendJson(res, 200, { ok: true, message: `Muted ${targets.length} device(s)` });
+        return sendJson(res, 200, { ok: true, message: `Muted ${androidTargets.length} Android device(s)` });
       }
 
       if (action === 'screens_off') {
-        await Promise.all(targets.map(async (d) => {
+        if (!androidTargets.length) return sendJson(res, 400, { error: 'Remote Sleep is Android-only (iOS does not expose lock-screen API without MDM).' });
+        await Promise.all(androidTargets.map(async (d) => {
           const s = pickSerial(d, 'auto');
           await runAdb(['-s', s, 'shell', 'input keyevent KEYCODE_SLEEP']).catch(() => {});
         }));
-        return sendJson(res, 200, { ok: true, message: `Screen OFF sent to ${targets.length} device(s)` });
+        return sendJson(res, 200, { ok: true, message: `Screen OFF sent to ${androidTargets.length} Android device(s)` });
       }
 
       if (action === 'dark_mode') {
+        if (!androidTargets.length) return sendJson(res, 400, { error: 'Dark Mode toggle is Android-only.' });
         darkModeState = !darkModeState;
         const modeVal = darkModeState ? 'yes' : 'no';
-        await Promise.all(targets.map(async (d) => {
+        await Promise.all(androidTargets.map(async (d) => {
           const s = pickSerial(d, 'auto');
           await runAdb(['-s', s, 'shell', `cmd uimode night ${modeVal}`]).catch(() => {});
         }));
-        return sendJson(res, 200, { ok: true, message: `Dark Mode ${darkModeState ? 'ON' : 'OFF'} on ${targets.length} device(s)` });
+        return sendJson(res, 200, { ok: true, message: `Dark Mode ${darkModeState ? 'ON' : 'OFF'} on ${androidTargets.length} Android device(s)` });
       }
 
       if (action === 'wake_unlock') {
-        await Promise.all(targets.map(async (d) => {
+        if (!androidTargets.length) return sendJson(res, 400, { error: 'Wake & Unlock is Android-only.' });
+        await Promise.all(androidTargets.map(async (d) => {
           const s = pickSerial(d, 'auto');
           await runAdb(['-s', s, 'shell', 'input keyevent KEYCODE_WAKEUP && sleep 0.4 && input swipe 500 1800 500 400 250']).catch(() => {});
         }));
-        return sendJson(res, 200, { ok: true, message: `Wake & Unlock sent to ${targets.length} device(s)` });
+        return sendJson(res, 200, { ok: true, message: `Wake & Unlock sent to ${androidTargets.length} Android device(s)` });
       }
 
       if (action === 'push_file') {
@@ -570,26 +625,35 @@ const server = http.createServer(async (req, res) => {
         const fileName = path.basename(localPath);
         const dest = `/sdcard/Download/${fileName}`;
         await Promise.all(targets.map(async (d) => {
+          if (d.platform === 'ios') {
+            await iosBridge.afcPush(d.udid, localPath, '/Downloads');
+            return;
+          }
           const s = pickSerial(d, 'auto');
           await runAdb(['-s', s, 'push', localPath, dest], 120000);
           await runAdb(['-s', s, 'shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', `file://${dest}`]).catch(() => {});
         }));
-        return sendJson(res, 200, { ok: true, message: `Pushed "${fileName}" to ${targets.length} device(s) (/sdcard/Download/)` });
+        return sendJson(res, 200, { ok: true, message: `Pushed "${fileName}" to ${targets.length} device(s)` });
       }
 
       if (action === 'fix_fb_crash') {
-        await Promise.all(targets.map(async (d) => {
+        if (!androidTargets.length) return sendJson(res, 400, { error: 'Fix FB Crash is Android-only.' });
+        await Promise.all(androidTargets.map(async (d) => {
           const s = pickSerial(d, 'auto');
           // Safely force-stop FB & trim cache without wiping user login data
           await runAdb(['-s', s, 'shell', 'am force-stop com.facebook.katana; am force-stop com.facebook.lite; pm trim-caches 256M']).catch(() => {});
         }));
-        return sendJson(res, 200, { ok: true, message: `Reset Facebook & trimmed cache on ${targets.length} device(s) (logins safe)` });
+        return sendJson(res, 200, { ok: true, message: `Reset Facebook & trimmed cache on ${androidTargets.length} Android device(s) (logins safe)` });
       }
 
       if (action === 'launch_app') {
         const pkg = (value || '').trim();
-        if (!pkg) return sendJson(res, 400, { error: 'Package name required' });
+        if (!pkg || !/^[a-zA-Z0-9_.-]+$/.test(pkg)) return sendJson(res, 400, { error: 'Valid package/bundle ID required' });
         await Promise.all(targets.map(async (d) => {
+          if (d.platform === 'ios') {
+            await iosBridge.launchApp(d.udid, pkg).catch(() => {});
+            return;
+          }
           const s = pickSerial(d, 'auto');
           await runAdb(['-s', s, 'shell', `monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`]).catch(() => {});
         }));
@@ -598,18 +662,25 @@ const server = http.createServer(async (req, res) => {
 
       if (action === 'screenshot') {
         const d = targets[0];
-        const s = pickSerial(d, 'auto');
         const safeName = `${d.key.replace(/[^a-zA-Z0-9_-]/g, '_')}_${Date.now()}.png`;
         const localFile = path.join(SCREENSHOTS_DIR, safeName);
-        const remoteFile = `/sdcard/tmp_hub_shot_${Date.now()}.png`;
-        await runAdb(['-s', s, 'shell', `screencap -p ${remoteFile}`], 10000);
-        await runAdb(['-s', s, 'pull', remoteFile, localFile], 10000);
-        await runAdb(['-s', s, 'shell', `rm -f ${remoteFile}`], 5000).catch(() => {});
+        if (d.platform === 'ios') {
+          await iosBridge.takeScreenshot(d.udid, localFile);
+        } else {
+          const s = pickSerial(d, 'auto');
+          const remoteFile = `/sdcard/tmp_hub_shot_${Date.now()}.png`;
+          await runAdb(['-s', s, 'shell', `screencap -p ${remoteFile}`], 10000);
+          await runAdb(['-s', s, 'pull', remoteFile, localFile], 10000);
+          await runAdb(['-s', s, 'shell', `rm -f ${remoteFile}`], 5000).catch(() => {});
+        }
         return sendJson(res, 200, { ok: true, url: `/screenshots/${safeName}`, device: d.displayName, message: `Screenshot captured from ${d.displayName}` });
       }
 
       if (action === 'get_accounts') {
         const d = targets[0];
+        if (d.platform === 'ios') {
+          return sendJson(res, 400, { error: 'Gmail account listing is Android-only (iOS sandboxes accounts).' });
+        }
         const s = pickSerial(d, 'auto');
         const out = await runAdb(['-s', s, 'shell', "dumpsys account | grep 'Account {'"], 8000);
         const accounts = [];
@@ -773,6 +844,17 @@ const server = http.createServer(async (req, res) => {
       const targets = fleet.filter((d) => d.online && (!targetKeys || targetKeys.has(d.key)));
       if (!targets.length) return sendJson(res, 400, { error: 'Koi online device select nahi hai.' });
       const dev = targets[0];
+      if (dev.platform === 'ios') {
+        return sendJson(res, 200, {
+          ok: true,
+          device: dev.displayName,
+          platform: 'ios',
+          summary: { totalMb: 0, usedMb: 0, freeMb: 0, pct: 0, thumbsMb: 0, apksMb: 0 },
+          folders: [{ path: '/', name: 'iOS Media Root (AFC)', mb: 0, kb: 0 }, { path: '/DCIM', name: 'DCIM (Photos)', mb: 0, kb: 0 }, { path: '/Downloads', name: 'Downloads', mb: 0, kb: 0 }],
+          largeFiles: [],
+          leftoverApks: [],
+        });
+      }
       const s = pickSerial(dev, 'auto');
 
       const cmd = [
@@ -831,8 +913,13 @@ const server = http.createServer(async (req, res) => {
       const targetKeys = (body.keys && body.keys.length) ? new Set(body.keys) : null;
       const targets = fleet.filter((d) => d.online && (!targetKeys || targetKeys.has(d.key)));
       if (!targets.length) return sendJson(res, 400, { error: 'Koi online device select nahi hai.' });
-      const s = pickSerial(targets[0], 'auto');
-
+      const dev = targets[0];
+      if (dev.platform === 'ios') {
+        const reqPath = (body.path && body.path !== '/sdcard') ? String(body.path) : '/';
+        const items = await iosBridge.afcList(dev.udid, reqPath);
+        return sendJson(res, 200, { ok: true, path: reqPath, items, platform: 'ios' });
+      }
+      const s = pickSerial(dev, 'auto');
       let reqPath = String(body.path || '/sdcard').replace(/\\/g, '/').replace(/\/+/g, '/');
       if (!reqPath.startsWith('/sdcard')) reqPath = '/sdcard';
       const safeEsc = reqPath.replace(/'/g, "'\\''");
@@ -881,11 +968,16 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (mode === 'delete_file') {
+        const dev = targets[0];
         const targetFile = String(filePath || '').replace(/\\/g, '/');
+        if (dev.platform === 'ios') {
+          await iosBridge.afcDelete(dev.udid, targetFile);
+          return sendJson(res, 200, { ok: true, message: `Deleted ${path.posix.basename(targetFile)} (iOS)` });
+        }
         if (!targetFile.startsWith('/sdcard/') || targetFile.includes('..') || targetFile === '/sdcard/') {
           return sendJson(res, 400, { error: 'Invalid or unsafe file path (must be inside /sdcard/).' });
         }
-        const s = pickSerial(targets[0], 'auto');
+        const s = pickSerial(dev, 'auto');
         const safeEsc = targetFile.replace(/'/g, "'\\''");
         await runAdb(['-s', s, 'shell', `rm -rf '${safeEsc}'`], 15000);
         return sendJson(res, 200, { ok: true, message: `Deleted ${path.posix.basename(targetFile)}` });
@@ -900,10 +992,16 @@ const server = http.createServer(async (req, res) => {
       const targetKeys = (body.keys && body.keys.length) ? new Set(body.keys) : null;
       const targets = fleet.filter((d) => d.online && (!targetKeys || targetKeys.has(d.key)));
       if (!targets.length) return sendJson(res, 400, { error: 'Koi online device select nahi hai.' });
+      const dev = targets[0];
       const targetFile = String(body.filePath || '').replace(/\\/g, '/');
-      if (!targetFile.startsWith('/sdcard/')) return sendJson(res, 400, { error: 'Must be inside /sdcard/' });
-      const s = pickSerial(targets[0], 'auto');
       const localDest = path.join(PULLED_FILES_DIR, path.posix.basename(targetFile));
+      if (dev.platform === 'ios') {
+        await iosBridge.afcPull(dev.udid, targetFile, localDest);
+        spawn('explorer.exe', ['/select,', localDest], { detached: true, stdio: 'ignore' }).unref();
+        return sendJson(res, 200, { ok: true, localDest, message: `Saved from iOS to PC: ${path.basename(localDest)}` });
+      }
+      if (!targetFile.startsWith('/sdcard/')) return sendJson(res, 400, { error: 'Must be inside /sdcard/' });
+      const s = pickSerial(dev, 'auto');
       await runAdb(['-s', s, 'pull', targetFile, localDest], 120000);
       spawn('explorer.exe', ['/select,', localDest], { detached: true, stdio: 'ignore' }).unref();
       return sendJson(res, 200, { ok: true, localDest, message: `Saved to PC: ${path.basename(localDest)}` });

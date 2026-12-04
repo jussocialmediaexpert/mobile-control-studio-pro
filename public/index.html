@@ -700,7 +700,10 @@
     <!-- 3. Adaptive Fleet Stage (Table on wide, Zero-Scroll Cards on narrow) -->
     <section class="glass fleet-stage">
       <div class="fleet-header">
-        <span>Connected Fleet</span>
+        <span style="display:flex;align-items:center;gap:8px">
+          Connected Fleet (Android + iOS)
+          <span id="iosStatusPill" class="chip" style="cursor:pointer" onclick="openIosSetupModal()" title="Click for iOS USB/Wi-Fi setup">iOS: Checking...</span>
+        </span>
         <span id="selCountBadge" style="color:var(--blue)">0 selected</span>
       </div>
       <div class="fleet-scroll">
@@ -851,6 +854,27 @@
   </div>
 
   <div id="toast"></div>
+
+  <!-- iOS Setup & Bridge Modal -->
+  <div class="modal-bg" id="iosSetupModal" onclick="this.classList.remove('open')">
+    <div class="modal" style="width:min(560px,95vw)" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3>Apple iOS Bridge (USB &amp; Wi-Fi)</h3>
+        <button class="btn" style="padding:4px 10px" onclick="document.getElementById('iosSetupModal').classList.remove('open')">Close</button>
+      </div>
+      <div id="iosSetupStatus" style="font-size:12px;color:var(--text-2);background:#09090b;border:1px solid var(--border);border-radius:9px;padding:10px 12px;line-height:1.55">Checking iOS toolchain...</div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.55">
+        <div style="font-weight:600;color:var(--text);margin-bottom:4px">Quick Windows Setup for iPhone / iPad:</div>
+        <div>1. Install <b>Apple Devices</b> or <b>iTunes</b> (for Apple Mobile Device USB driver) &amp; tap <b>Trust This Computer</b> on iPhone.</div>
+        <div>2. Run in PowerShell: <code>py -m pip install pymobiledevice3</code></div>
+        <div>3. Click <b>Wi-Fi</b> button once while connected via USB to enable Wireless iOS Sync!</div>
+        <div>4. For iPhone Screen Mirroring on Windows, install <b>UxPlay</b> (AirPlay receiver) in PATH or <code>tools/uxplay.exe</code>.</div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-solid-blue" onclick="recheckIosToolchain()">Re-check iOS Status</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Push File Modal -->
   <div class="modal-bg" id="pushModal" onclick="this.classList.remove('open')">
@@ -1135,8 +1159,10 @@
       const tbody = document.getElementById('fleetBody');
       const cards = document.getElementById('fleetCards');
 
+      if (data.iosToolchain) updateIosStatusPill(data.iosToolchain);
+
       if (!fleet.length) {
-        const emptyMsg = 'No Android devices connected. Plug in via USB (USB Debugging ON) or connect a Wi-Fi / Tailscale IP above.';
+        const emptyMsg = 'No Android or iOS devices connected. Plug in Android (USB Debugging ON) or iPhone (Trust This Computer), or connect a Wi-Fi / Tailscale IP above.';
         tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:28px;color:var(--muted)">${emptyMsg}</td></tr>`;
         cards.innerHTML = `<div style="text-align:center;padding:20px 12px;color:var(--muted);font-size:12px;line-height:1.45">${emptyMsg}</div>`;
         return;
@@ -1145,14 +1171,18 @@
       tbody.innerHTML = fleet.map(d => {
         const isSel = selectedKeys.has(d.key);
         const isLive = d.display === 'Live';
+        const isIos = d.platform === 'ios';
         const batCls = d.battery !== null ? (d.battery < 20 ? 'red' : d.battery < 45 ? 'orange' : 'green') : '';
+        const platBadge = isIos
+          ? '<span class="chip" style="margin-left:6px;background:rgba(255,255,255,0.12);color:#fff"> iOS</span>'
+          : '<span class="chip green" style="margin-left:6px">Android</span>';
 
         return `
           <tr class="${isSel ? 'selected' : ''}" onclick="toggleRow('${d.key}')">
             <td><input type="checkbox" ${isSel ? 'checked' : ''} onclick="event.stopPropagation();toggleRow('${d.key}')" /></td>
             <td>
-              <div style="font-weight:600;color:var(--text)">${d.displayName}</div>
-              <div class="mono" style="font-size:10.5px">${d.key}</div>
+              <div style="font-weight:600;color:var(--text);display:flex;align-items:center">${d.displayName}${platBadge}</div>
+              <div class="mono" style="font-size:10.5px">${d.udid || d.key}</div>
             </td>
             <td class="mono">${d.android}</td>
             <td>${d.usbState === 'Online' ? '<span class="chip green"><span class="dot"></span>Online</span>' : `<span class="chip">${d.usbState}</span>`}</td>
@@ -1165,7 +1195,7 @@
               ${d.online
                 ? (isLive
                     ? `<button class="btn btn-red" style="padding:3px 9px;font-size:11px" onclick="event.stopPropagation();stopSingle('${d.key}')">Stop</button>`
-                    : `<button class="btn btn-blue" style="padding:3px 9px;font-size:11px" onclick="event.stopPropagation();startSingle('${d.key}')">Mirror</button>`)
+                    : `<button class="btn btn-blue" style="padding:3px 9px;font-size:11px" onclick="event.stopPropagation();startSingle('${d.key}')">${isIos ? 'AirPlay' : 'Mirror'}</button>`)
                 : '<span class="mono">—</span>'}
             </td>
           </tr>
@@ -1175,22 +1205,24 @@
       cards.innerHTML = fleet.map(d => {
         const isSel = selectedKeys.has(d.key);
         const isLive = d.display === 'Live';
+        const isIos = d.platform === 'ios';
         const batCls = d.battery !== null ? (d.battery < 20 ? 'red' : d.battery < 45 ? 'orange' : 'green') : '';
         return `
           <div class="dev-card ${isSel ? 'selected' : ''}" onclick="toggleRow('${d.key}')">
             <div class="dev-card-top">
               <input type="checkbox" ${isSel ? 'checked' : ''} onclick="event.stopPropagation();toggleRow('${d.key}')" />
               <div class="dev-card-info">
-                <div class="dev-card-name">${d.displayName}</div>
-                <div class="dev-card-sub">${d.key} · Android ${d.android}</div>
+                <div class="dev-card-name">${isIos ? ' ' : ''}${d.displayName}</div>
+                <div class="dev-card-sub">${d.udid || d.key} · ${isIos ? d.android : 'Android ' + d.android}</div>
               </div>
               ${d.online
                 ? (isLive
                     ? `<button class="btn btn-red" style="padding:4px 10px;font-size:11px;flex-shrink:0" onclick="event.stopPropagation();stopSingle('${d.key}')">Stop</button>`
-                    : `<button class="btn btn-solid-blue" style="padding:4px 10px;font-size:11px;flex-shrink:0" onclick="event.stopPropagation();startSingle('${d.key}')">Mirror</button>`)
+                    : `<button class="btn btn-solid-blue" style="padding:4px 10px;font-size:11px;flex-shrink:0" onclick="event.stopPropagation();startSingle('${d.key}')">${isIos ? 'AirPlay' : 'Mirror'}</button>`)
                 : ''}
             </div>
             <div class="dev-card-chips">
+              ${isIos ? '<span class="chip" style="background:rgba(255,255,255,0.12);color:#fff">iOS</span>' : '<span class="chip green">Android</span>'}
               ${d.usbState === 'Online' ? '<span class="chip green"><span class="dot"></span>USB</span>' : ''}
               ${d.wifiState === 'Online' ? `<span class="chip purple">Wi-Fi</span>` : ''}
               ${d.battery !== null ? `<span class="chip ${batCls}">${d.battery}%${d.charging ? '⚡' : ''}</span>` : ''}
@@ -1201,6 +1233,42 @@
           </div>
         `;
       }).join('');
+    }
+
+    let lastIosTc = null;
+    function updateIosStatusPill(tc) {
+      lastIosTc = tc;
+      const pill = document.getElementById('iosStatusPill');
+      if (!pill) return;
+      if (tc && tc.ready) {
+        pill.className = 'chip green';
+        pill.textContent = ` iOS Ready (${tc.backend})`;
+      } else {
+        pill.className = 'chip orange';
+        pill.textContent = ' iOS Setup';
+      }
+    }
+
+    function openIosSetupModal() {
+      document.getElementById('iosSetupModal').classList.add('open');
+      recheckIosToolchain();
+    }
+
+    async function recheckIosToolchain() {
+      const box = document.getElementById('iosSetupStatus');
+      box.textContent = 'Checking Apple drivers, pymobiledevice3, libimobiledevice & UxPlay...';
+      try {
+        const r = await api('/api/ios/status');
+        const tc = r.iosToolchain || {};
+        updateIosStatusPill(tc);
+        box.innerHTML = [
+          `<b>iOS CLI Backend:</b> ${tc.ready ? `<span style="color:var(--green)">${tc.backend} (Ready)</span>` : '<span style="color:var(--orange)">Not installed</span>'}`,
+          `<b>Apple Mobile Device Service:</b> ${tc.appleDriverRunning ? '<span style="color:var(--green)">Running</span>' : '<span style="color:var(--orange)">Not detected</span>'}`,
+          `<b>AirPlay Mirroring (UxPlay):</b> ${tc.uxplayBin ? '<span style="color:var(--green)">Ready</span>' : '<span style="color:var(--muted)">Optional (not installed)</span>'}`,
+        ].join('<br/>');
+      } catch (e) {
+        box.textContent = e.message;
+      }
     }
 
     function toggleRow(key) {
