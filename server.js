@@ -612,11 +612,43 @@ const server = http.createServer(async (req, res) => {
 
       if (action === 'wake_unlock') {
         if (!androidTargets.length) return sendJson(res, 400, { error: 'Wake & Unlock is Android-only.' });
+        const pin = String(value || '').trim().replace(/[^a-zA-Z0-9!@#$%^&*._-]/g, '');
+        const warnings = [];
         await Promise.all(androidTargets.map(async (d) => {
           const s = pickSerial(d, 'auto');
-          await runAdb(['-s', s, 'shell', 'input keyevent KEYCODE_WAKEUP && sleep 0.4 && input swipe 500 1800 500 400 250']).catch(() => {});
+          try {
+            // Detect actual screen resolution so swipe works on MI / Redmi / Samsung / any aspect ratio
+            const wmOut = await runAdb(['-s', s, 'shell', 'wm size'], 4000).catch(() => '');
+            const m = wmOut.match(/(\d+)x(\d+)/);
+            const w = m ? parseInt(m[1], 10) : 1080;
+            const h = m ? parseInt(m[2], 10) : 2340;
+            const cx = Math.round(w * 0.5);
+            const y1 = Math.round(h * 0.85);
+            const y2 = Math.round(h * 0.22);
+
+            let cmd = `input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; sleep 0.45; input swipe ${cx} ${y1} ${cx} ${y2} 300`;
+            if (pin) {
+              cmd += `; sleep 0.45; input text ${pin}; sleep 0.2; input keyevent KEYCODE_ENTER`;
+            }
+            const out = await runAdb(['-s', s, 'shell', cmd], 8000);
+            if (/INJECT_EVENTS|SecurityException/i.test(out)) {
+              warnings.push(`${d.model}: MI/Xiaomi mein Developer options -> "USB debugging (Security settings)" ON karein.`);
+            }
+          } catch (e) {
+            if (/INJECT_EVENTS|SecurityException/i.test(e.message)) {
+              warnings.push(`${d.model}: MI/Xiaomi mein Developer options -> "USB debugging (Security settings)" ON karein.`);
+            }
+          }
         }));
-        return sendJson(res, 200, { ok: true, message: `Wake & Unlock sent to ${androidTargets.length} Android device(s)` });
+        if (warnings.length) {
+          return sendJson(res, 400, { error: warnings.join(' | ') });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          message: pin
+            ? `Wake + PIN Unlock sent to ${androidTargets.length} Android device(s)`
+            : `Wake & Unlock sent to ${androidTargets.length} Android device(s)`,
+        });
       }
 
       if (action === 'push_file') {

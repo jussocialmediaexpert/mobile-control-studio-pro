@@ -191,7 +191,7 @@
     .controls {
       padding: 8px 10px;
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(185px, 1.45fr);
+      grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(180px, 1.4fr);
       gap: 6px;
       align-items: center;
       flex-shrink: 0;
@@ -688,6 +688,13 @@
           <option value="sd540">540p (1M)</option>
         </select>
       </div>
+      <div class="ctrl-item">
+        <label>Phone Screen</label>
+        <select id="screenOffMode" onchange="localStorage.setItem('mch_screenOff', this.value)">
+          <option value="off">Screen OFF (Privacy)</option>
+          <option value="on">Screen ON (Normal)</option>
+        </select>
+      </div>
       <div class="ip-box">
         <div class="ctrl-item">
           <label>Wireless / Tailscale IP</label>
@@ -785,7 +792,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             Dark
           </button>
-          <button class="btn" onclick="runProTool('wake_unlock')" title="Wake & Unlock">
+          <button class="btn" onclick="openUnlockModal()" title="Wake & Unlock (Swipe or PIN)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
             Wake
           </button>
@@ -885,6 +892,19 @@
       <div class="modal-actions">
         <button class="btn" onclick="document.getElementById('pushModal').classList.remove('open')">Cancel</button>
         <button class="btn btn-solid-blue" onclick="confirmPush()">Push Now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Wake & Unlock (Swipe / PIN) Modal -->
+  <div class="modal-bg" id="unlockModal" onclick="this.classList.remove('open')">
+    <div class="modal" onclick="event.stopPropagation()">
+      <h3>Wake &amp; Unlock Phone</h3>
+      <p>Agar phone par PIN / Password lock hai toh neeche daalein (ya blank chhod kar sirf Swipe Unlock karein).<br/><span style="color:var(--orange);font-size:11px">MI / Redmi / POCO ke liye: Developer options → <b>USB debugging (Security settings)</b> ON hona zaroori hai.</span></p>
+      <input type="text" id="unlockPinInput" placeholder="Optional PIN / Password (blank = Swipe only)" onkeydown="if(event.key==='Enter')confirmUnlock()" />
+      <div class="modal-actions">
+        <button class="btn" onclick="document.getElementById('unlockModal').classList.remove('open')">Cancel</button>
+        <button class="btn btn-green" onclick="confirmUnlock()">Unlock Now</button>
       </div>
     </div>
   </div>
@@ -1126,12 +1146,32 @@
     }
 
     function getDisplayOpts() {
+      const scrSel = document.getElementById('screenOffMode');
       return {
         connectionMode: document.getElementById('connMode').value,
         screenId: parseInt(document.getElementById('displayOn').value, 10) || 0,
         perLine: document.getElementById('perLine').value,
         quality: document.getElementById('quality').value,
+        screenOff: scrSel ? scrSel.value === 'off' : false,
       };
+    }
+
+    (function initScreenOffPref() {
+      const saved = localStorage.getItem('mch_screenOff');
+      const el = document.getElementById('screenOffMode');
+      if (el && (saved === 'off' || saved === 'on')) el.value = saved;
+    })();
+
+    function openUnlockModal() {
+      document.getElementById('unlockModal').classList.add('open');
+      document.getElementById('unlockPinInput').focus();
+    }
+
+    async function confirmUnlock() {
+      const pin = document.getElementById('unlockPinInput').value.trim();
+      document.getElementById('unlockModal').classList.remove('open');
+      document.getElementById('unlockPinInput').value = '';
+      await runProTool('wake_unlock', pin);
     }
 
     function renderFleet(data) {
