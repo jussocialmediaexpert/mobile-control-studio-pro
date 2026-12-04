@@ -7,6 +7,7 @@ const os = require('os');
 const fbBuilder = require('./fb-apk-builder');
 const nativeCloner = require('./native-apk-cloner');
 const iosBridge = require('./ios-bridge');
+const proFeatures = require('./pro-features');
 
 const PORT = 3847;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -184,6 +185,8 @@ async function inspectTransport(serial, state, meta) {
     const bat = getSection('BAT');
     const levelM = bat.match(/level:\s*(\d+)/i);
     if (levelM) info.battery = parseInt(levelM[1], 10);
+    const tempM = bat.match(/temperature:\s*(\d+)/i);
+    if (tempM) info.tempC = Math.round(parseInt(tempM[1], 10) / 10);
     info.charging = /USB powered:\s*true|AC powered:\s*true/i.test(bat);
 
     info.ram = parseRam(getSection('MEM'));
@@ -233,6 +236,7 @@ async function listFleet() {
         wifiState: item.isWifi ? (item.state === 'device' ? 'Online' : item.state) : 'Offline',
         detectedWifiIp: item.detectedWifiIp || (item.isWifi ? item.serial : null),
         battery: item.battery,
+        tempC: item.tempC ?? null,
         charging: item.charging,
         ram: item.ram,
         storage: item.storage,
@@ -280,10 +284,16 @@ async function listFleet() {
     display: mirrors.has(d.key) ? 'Live' : 'Stopped',
   }));
 
-  const combined = [...androidDevices, ...iosDevices].map((d, idx) => ({
-    ...d,
-    displayName: `Device ${idx + 1} (${d.model})`,
-  }));
+  const metaMap = proFeatures.loadDeviceMeta();
+  const combined = [...androidDevices, ...iosDevices].map((d, idx) => {
+    const m = metaMap[d.key] || {};
+    return {
+      ...d,
+      nickname: m.nickname || '',
+      group: m.group || '',
+      displayName: m.nickname ? `${m.nickname} (${d.model})` : `Device ${idx + 1} (${d.model})`,
+    };
+  });
 
   return combined;
 }
@@ -450,6 +460,14 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   try {
+    // Pro Command Suite routes (nicknames, broadcast text, sync pad, bulk apps, screen recorder, IP rotator, media distributor, reboot)
+    if (pathname.startsWith('/api/pro/') || pathname === '/api/devices/meta') {
+      const handled = await proFeatures.handleProRoute({
+        pathname, method: req.method, req, res, readJsonBody, sendJson, listFleet, pickSerial, runAdb, ADB_BIN,
+      });
+      if (handled !== false) return;
+    }
+
     if (pathname === '/api/fleet' && req.method === 'GET') {
       const [devices, iosToolchain] = await Promise.all([
         listFleet(),

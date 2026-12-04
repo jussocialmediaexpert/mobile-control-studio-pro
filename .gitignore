@@ -4,6 +4,8 @@ built_apks/
 pulled_apks/
 pulled_files/
 screenshots/
+recordings/
+device_meta.json
 tools/*.jar
 tools/*.msi
 tools/uxplay/

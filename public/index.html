@@ -812,6 +812,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
             Storage
           </button>
+          <button class="btn btn-purple" onclick="openPowerSuiteModal()" title="Power Suite: Sync Pad, Broadcast Type, Bulk Apps, Reels Distributor, Screen Recorder, IP Rotator, Proxy & Reboot">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            Suite
+          </button>
         </div>
       </div>
 
@@ -1117,6 +1121,154 @@
     </div>
   </div>
 
+  <!-- Device Nickname & Group Modal -->
+  <div class="modal-bg" id="nickModal" onclick="this.classList.remove('open')">
+    <div class="modal" onclick="event.stopPropagation()">
+      <h3>Device Nickname &amp; Group</h3>
+      <p>Custom naam aur group tag set karein (e.g. <code>FB Farm 1</code> / <code>Reels</code>).</p>
+      <input type="hidden" id="nickDevKey" />
+      <input type="text" id="nickNameInput" placeholder="Nickname (e.g. Main FB Phone)" />
+      <input type="text" id="nickGroupInput" placeholder="Group tag (optional, e.g. Reels, Farm)" onkeydown="if(event.key==='Enter')saveDeviceMeta()" />
+      <div class="modal-actions">
+        <button class="btn" onclick="document.getElementById('nickModal').classList.remove('open')">Cancel</button>
+        <button class="btn btn-solid-blue" onclick="saveDeviceMeta()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Apple Power Command Suite Modal (All 8 Pro Features) -->
+  <div class="modal-bg" id="powerSuiteModal" onclick="this.classList.remove('open')">
+    <div class="modal" style="width:min(760px,96vw)" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <div>
+          <h3>Power Command Suite</h3>
+          <p style="margin-top:2px">Master Sync, Broadcast Typing, Bulk Apps, Reels Distributor, Screen Recorder, IP Rotator &amp; Proxy.</p>
+        </div>
+        <button class="btn" style="padding:4px 10px" onclick="document.getElementById('powerSuiteModal').classList.remove('open')">Close</button>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px">
+        <button class="btn btn-solid-blue" id="psTabSync" onclick="switchPowerTab('sync')">Sync &amp; Type</button>
+        <button class="btn" id="psTabApps" onclick="switchPowerTab('apps')">Bulk Apps</button>
+        <button class="btn" id="psTabMedia" onclick="switchPowerTab('media')">Reels &amp; Rec</button>
+        <button class="btn" id="psTabNet" onclick="switchPowerTab('net')">Net &amp; Power</button>
+      </div>
+
+      <!-- Tab 1: Master Sync Pad + Broadcast Text/Clipboard -->
+      <div id="psPaneSync" style="display:flex;flex-direction:column;gap:10px">
+        <div style="background:#09090b;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+          <div style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">Master Sync Remote (Executes on ALL Selected Phones Simultaneously)</div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+            <button class="btn" onclick="sendSyncAction('back')">‹ Back</button>
+            <button class="btn btn-blue" onclick="sendSyncAction('home')">⌂ Home</button>
+            <button class="btn" onclick="sendSyncAction('recents')">▢ Recents</button>
+            <button class="btn btn-green" onclick="sendSyncAction('enter')">↵ Enter</button>
+            <button class="btn btn-purple" onclick="sendSyncAction('scroll_down')">↑ Next Reel</button>
+            <button class="btn btn-purple" onclick="sendSyncAction('scroll_up')">↓ Prev Reel</button>
+            <button class="btn" onclick="sendSyncAction('swipe_left')">← Swipe L</button>
+            <button class="btn" onclick="sendSyncAction('swipe_right')">→ Swipe R</button>
+            <button class="btn btn-pink" onclick="sendSyncAction('double_tap')">♥ Double Tap</button>
+            <button class="btn" onclick="sendSyncAction('tap_center')">◎ Tap Center</button>
+            <button class="btn" onclick="sendSyncAction('vol_up')">🔊 Vol +</button>
+            <button class="btn" onclick="sendSyncAction('vol_down')">🔉 Vol -</button>
+          </div>
+        </div>
+
+        <div style="background:#09090b;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:7px">
+          <div style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">Broadcast Text / Caption / Hashtags to All Selected Phones</div>
+          <input type="text" id="broadcastTextInput" placeholder="Caption, link, #hashtags, or comment to send to all selected phones..." />
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <button class="btn btn-solid-blue" onclick="sendBroadcastText('type', false)">Auto-Type Text</button>
+            <button class="btn btn-green" onclick="sendBroadcastText('type', true)">Type + Enter</button>
+            <button class="btn btn-purple" onclick="sendBroadcastText('clipboard', false)">Copy to Clipboard</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Bulk App Manager -->
+      <div id="psPaneApps" style="display:none;flex-direction:column;gap:10px">
+        <div style="background:#09090b;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:7px">
+          <div style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">Bulk Install Any PC .APK to All Selected Phones</div>
+          <div style="display:flex;gap:6px">
+            <input type="text" id="bulkApkPathInput" placeholder="D:\Downloads\app.apk" style="flex:1" />
+            <button class="btn btn-green" onclick="runBulkAppAction('install_apk')">Install to All</button>
+          </div>
+        </div>
+
+        <div style="background:#09090b;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:7px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">Bulk App Control (Force-Stop / Clear Data / Uninstall)</span>
+            <button class="btn btn-purple" style="padding:2px 8px;font-size:10.5px" onclick="loadBulkAppList()">Load Phone Apps</button>
+          </div>
+          <select id="bulkAppSelect" onchange="if(this.value)document.getElementById('bulkPkgInput').value=this.value">
+            <option value="">-- Optional: Load installed apps --</option>
+          </select>
+          <input type="text" id="bulkPkgInput" placeholder="Package name (e.g. com.facebook.lite, com.instagram.android)" />
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-blue" onclick="runBulkAppAction('launch')">Launch</button>
+            <button class="btn btn-orange" onclick="runBulkAppAction('force_stop')">Force Stop</button>
+            <button class="btn btn-pink" onclick="runBulkAppAction('clear_data')">Clear Data</button>
+            <button class="btn btn-red" onclick="runBulkAppAction('uninstall')">Uninstall</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Bulk Reels Distributor + HD Screen Recorder -->
+      <div id="psPaneMedia" style="display:none;flex-direction:column;gap:10px">
+        <div style="background:#09090b;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:7px">
+          <div style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">Bulk Video / Reels Folder Distributor</div>
+          <input type="text" id="distFolderInput" placeholder="PC Folder Path (e.g. D:\Videos\Reels)" />
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <select id="distModeSelect" style="width:auto;min-width:190px">
+              <option value="unique">1 Unique Video Per Phone</option>
+              <option value="all">All Videos to Every Phone</option>
+            </select>
+            <button class="btn btn-solid-blue" onclick="runDistributeMedia()">Distribute Now</button>
+          </div>
+        </div>
+
+        <div style="background:#09090b;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">1-Click HD Screen Recorder (.mp4 to PC)</span>
+            <span id="recStatusPill" class="chip">Idle</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-red" onclick="startScreenRec()">● Start Recording</button>
+            <button class="btn btn-green" onclick="stopScreenRec()">■ Stop &amp; Save MP4</button>
+            <button class="btn" onclick="openRecFolder()">Open Folder</button>
+          </div>
+          <div id="recList" style="max-height:18vh;overflow:auto;display:flex;flex-direction:column;gap:4px"></div>
+        </div>
+      </div>
+
+      <!-- Tab 4: 4G/5G IP Rotator, Proxy & Reboot -->
+      <div id="psPaneNet" style="display:none;flex-direction:column;gap:10px">
+        <div style="background:#09090b;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:7px">
+          <div style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">1-Click 4G/5G IP Rotator (Airplane Mode ON → OFF)</div>
+          <p>Selected phones par 3 second ke liye Airplane Mode ON→OFF karke fresh carrier mobile IP leta hai.</p>
+          <div><button class="btn btn-solid-blue" onclick="runIpRotate()">Rotate 4G/5G IP Now</button></div>
+        </div>
+
+        <div style="background:#09090b;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:7px">
+          <div style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">Global HTTP Proxy Manager</div>
+          <div style="display:flex;gap:6px">
+            <input type="text" id="proxyHostInput" placeholder="host:port (e.g. 192.168.1.10:8080)" style="flex:1" />
+            <button class="btn btn-purple" onclick="runSetProxy(false)">Set Proxy</button>
+            <button class="btn" onclick="runSetProxy(true)">Clear</button>
+          </div>
+        </div>
+
+        <div style="background:#09090b;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+          <div>
+            <div style="font-size:12px;font-weight:600;color:var(--text)">Reboot Selected Android Devices</div>
+            <div style="font-size:11px;color:var(--muted)">Cleanly restarts selected connected phones.</div>
+          </div>
+          <button class="btn btn-red" onclick="runRebootDevices()">Reboot Now</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     let fleet = [];
     const selectedKeys = new Set();
@@ -1213,6 +1365,9 @@
         const isLive = d.display === 'Live';
         const isIos = d.platform === 'ios';
         const batCls = d.battery !== null ? (d.battery < 20 ? 'red' : d.battery < 45 ? 'orange' : 'green') : '';
+        const tempCls = d.tempC !== null && d.tempC !== undefined ? (d.tempC >= 43 ? 'red' : d.tempC >= 39 ? 'orange' : '') : '';
+        const tempBadge = d.tempC !== null && d.tempC !== undefined ? ` <span class="chip ${tempCls}">${d.tempC}°C</span>` : '';
+        const grpBadge = d.group ? `<span class="chip purple" style="margin-left:5px">${d.group}</span>` : '';
         const platBadge = isIos
           ? '<span class="chip" style="margin-left:6px;background:rgba(255,255,255,0.12);color:#fff"> iOS</span>'
           : '<span class="chip green" style="margin-left:6px">Android</span>';
@@ -1221,13 +1376,17 @@
           <tr class="${isSel ? 'selected' : ''}" onclick="toggleRow('${d.key}')">
             <td><input type="checkbox" ${isSel ? 'checked' : ''} onclick="event.stopPropagation();toggleRow('${d.key}')" /></td>
             <td>
-              <div style="font-weight:600;color:var(--text);display:flex;align-items:center">${d.displayName}${platBadge}</div>
+              <div style="font-weight:600;color:var(--text);display:flex;align-items:center;gap:4px">
+                <span>${d.displayName}</span>
+                <button class="btn" style="padding:1px 5px;font-size:10px;opacity:0.75" title="Rename / Group" onclick="event.stopPropagation();editDeviceMeta('${escJs(d.key)}','${escJs(d.nickname||'')}','${escJs(d.group||'')}')">✎</button>
+                ${platBadge}${grpBadge}
+              </div>
               <div class="mono" style="font-size:10.5px">${d.udid || d.key}</div>
             </td>
             <td class="mono">${d.android}</td>
             <td>${d.usbState === 'Online' ? '<span class="chip green"><span class="dot"></span>Online</span>' : `<span class="chip">${d.usbState}</span>`}</td>
             <td>${d.wifiState === 'Online' ? `<span class="chip purple">${d.wifiSerial}</span>` : (d.detectedWifiIp ? `<span class="chip">${d.detectedWifiIp}</span>` : '<span class="chip">Offline</span>')}</td>
-            <td>${d.battery !== null ? `<span class="chip ${batCls}">${d.battery}%${d.charging ? '⚡' : ''}</span>` : '<span class="mono">—</span>'}</td>
+            <td>${d.battery !== null ? `<span class="chip ${batCls}">${d.battery}%${d.charging ? '⚡' : ''}</span>${tempBadge}` : '<span class="mono">—</span>'}</td>
             <td class="mono">${d.ram}</td>
             <td class="mono">${d.storage}</td>
             <td>${isLive ? '<span class="chip blue"><span class="dot pulse"></span>Live</span>' : '<span class="chip">Idle</span>'}</td>
@@ -1247,12 +1406,13 @@
         const isLive = d.display === 'Live';
         const isIos = d.platform === 'ios';
         const batCls = d.battery !== null ? (d.battery < 20 ? 'red' : d.battery < 45 ? 'orange' : 'green') : '';
+        const tempCls = d.tempC !== null && d.tempC !== undefined ? (d.tempC >= 43 ? 'red' : d.tempC >= 39 ? 'orange' : '') : '';
         return `
           <div class="dev-card ${isSel ? 'selected' : ''}" onclick="toggleRow('${d.key}')">
             <div class="dev-card-top">
               <input type="checkbox" ${isSel ? 'checked' : ''} onclick="event.stopPropagation();toggleRow('${d.key}')" />
               <div class="dev-card-info">
-                <div class="dev-card-name">${isIos ? ' ' : ''}${d.displayName}</div>
+                <div class="dev-card-name">${isIos ? ' ' : ''}${d.displayName} <span style="opacity:0.6;font-size:10px;cursor:pointer" onclick="event.stopPropagation();editDeviceMeta('${escJs(d.key)}','${escJs(d.nickname||'')}','${escJs(d.group||'')}')">✎</span></div>
                 <div class="dev-card-sub">${d.udid || d.key} · ${isIos ? d.android : 'Android ' + d.android}</div>
               </div>
               ${d.online
@@ -1263,9 +1423,11 @@
             </div>
             <div class="dev-card-chips">
               ${isIos ? '<span class="chip" style="background:rgba(255,255,255,0.12);color:#fff">iOS</span>' : '<span class="chip green">Android</span>'}
+              ${d.group ? `<span class="chip purple">${d.group}</span>` : ''}
               ${d.usbState === 'Online' ? '<span class="chip green"><span class="dot"></span>USB</span>' : ''}
               ${d.wifiState === 'Online' ? `<span class="chip purple">Wi-Fi</span>` : ''}
               ${d.battery !== null ? `<span class="chip ${batCls}">${d.battery}%${d.charging ? '⚡' : ''}</span>` : ''}
+              ${d.tempC !== null && d.tempC !== undefined ? `<span class="chip ${tempCls}">${d.tempC}°C</span>` : ''}
               <span class="chip">RAM ${d.ram}</span>
               <span class="chip">Disk ${d.storage}</span>
               ${isLive ? '<span class="chip blue"><span class="dot pulse"></span>Live</span>' : ''}
@@ -1816,6 +1978,176 @@
           method: 'POST',
           body: JSON.stringify({ keys: Array.from(selectedKeys), filePath }),
         });
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    // --- Power Command Suite (8 Pro Features) ---
+    function editDeviceMeta(key, nickname, group) {
+      document.getElementById('nickDevKey').value = key;
+      document.getElementById('nickNameInput').value = nickname || '';
+      document.getElementById('nickGroupInput').value = group || '';
+      document.getElementById('nickModal').classList.add('open');
+      document.getElementById('nickNameInput').focus();
+    }
+
+    async function saveDeviceMeta() {
+      const key = document.getElementById('nickDevKey').value;
+      const nickname = document.getElementById('nickNameInput').value.trim();
+      const group = document.getElementById('nickGroupInput').value.trim();
+      document.getElementById('nickModal').classList.remove('open');
+      try {
+        const r = await api('/api/devices/meta', {
+          method: 'POST',
+          body: JSON.stringify({ key, nickname, group }),
+        });
+        notify(r.message);
+        refreshFleet();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    function openPowerSuiteModal() {
+      document.getElementById('powerSuiteModal').classList.add('open');
+      switchPowerTab('sync');
+      refreshRecStatus();
+    }
+
+    function switchPowerTab(tab) {
+      const tabs = ['sync', 'apps', 'media', 'net'];
+      const map = { sync: 'Sync', apps: 'Apps', media: 'Media', net: 'Net' };
+      for (const t of tabs) {
+        document.getElementById('psPane' + map[t]).style.display = t === tab ? 'flex' : 'none';
+        document.getElementById('psTab' + map[t]).className = t === tab ? 'btn btn-solid-blue' : 'btn';
+      }
+      if (tab === 'media') refreshRecStatus();
+    }
+
+    async function sendSyncAction(action) {
+      try {
+        const r = await api('/api/pro/sync-action', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys), action }),
+        });
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function sendBroadcastText(mode, pressEnter) {
+      const text = document.getElementById('broadcastTextInput').value;
+      if (!text.trim()) return notify('Enter text first.', true);
+      try {
+        const r = await api('/api/pro/broadcast-text', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys), text, mode, pressEnter }),
+        });
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function loadBulkAppList() {
+      const sel = document.getElementById('bulkAppSelect');
+      sel.innerHTML = '<option value="">Loading apps...</option>';
+      try {
+        const r = await api('/api/native-cloner/phone-apps', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys) }),
+        });
+        sel.innerHTML = '<option value="">-- Select app (' + r.packages.length + ') --</option>'
+          + r.packages.map((p) => `<option value="${p}">${p}</option>`).join('');
+      } catch (e) {
+        sel.innerHTML = `<option value="">(${e.message})</option>`;
+      }
+    }
+
+    async function runBulkAppAction(action) {
+      const apkPath = document.getElementById('bulkApkPathInput').value.trim();
+      const packageName = document.getElementById('bulkPkgInput').value.trim();
+      if (action === 'uninstall' && !confirm(`Uninstall ${packageName} from selected phone(s)?`)) return;
+      if (action === 'clear_data' && !confirm(`Clear all data/logins of ${packageName} on selected phone(s)?`)) return;
+      notify(`Running ${action}...`);
+      try {
+        const r = await api('/api/pro/apps/action', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys), action, packageName, apkPath }),
+        });
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function runDistributeMedia() {
+      const folderPath = document.getElementById('distFolderInput').value.trim();
+      const mode = document.getElementById('distModeSelect').value;
+      if (!folderPath) return notify('Enter a PC folder path first.', true);
+      notify('Distributing media files...');
+      try {
+        const r = await api('/api/pro/distribute-media', {
+          method: 'POST',
+          body: JSON.stringify({ keys: Array.from(selectedKeys), folderPath, mode }),
+        });
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function refreshRecStatus() {
+      try {
+        const r = await api('/api/pro/record/status');
+        const pill = document.getElementById('recStatusPill');
+        if (r.active && r.active.length) {
+          pill.className = 'chip red';
+          pill.textContent = `● REC (${r.active.length})`;
+        } else {
+          pill.className = 'chip';
+          pill.textContent = 'Idle';
+        }
+        const el = document.getElementById('recList');
+        el.innerHTML = (r.recordings || []).length
+          ? r.recordings.map((x) => `<div style="display:flex;justify-content:space-between;padding:5px 8px;background:#141417;border:1px solid var(--border);border-radius:7px;font-size:11.5px"><span>🎬 ${x.fileName}</span><span class="mono">${fmtBytes(x.sizeBytes)}</span></div>`).join('')
+          : '<div style="color:var(--muted);font-size:11.5px">No recordings yet.</div>';
+      } catch (_) {}
+    }
+
+    async function startScreenRec() {
+      try {
+        const r = await api('/api/pro/record/start', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys) }) });
+        notify(r.message);
+        refreshRecStatus();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function stopScreenRec() {
+      notify('Saving HD recording to PC...');
+      try {
+        const r = await api('/api/pro/record/stop', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys) }) });
+        notify(r.message);
+        refreshRecStatus();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function openRecFolder() {
+      try { await api('/api/pro/record/open-folder', { method: 'POST', body: '{}' }); } catch (_) {}
+    }
+
+    async function runIpRotate() {
+      notify('Rotating 4G/5G IP (Airplane Mode 3s)...');
+      try {
+        const r = await api('/api/pro/ip-rotate', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys) }) });
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function runSetProxy(clear) {
+      const proxy = clear ? ':0' : document.getElementById('proxyHostInput').value.trim();
+      if (!clear && !proxy) return notify('Enter host:port first.', true);
+      try {
+        const r = await api('/api/pro/proxy', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys), proxy }) });
+        notify(r.message);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function runRebootDevices() {
+      if (!confirm('Reboot selected Android device(s)?')) return;
+      try {
+        const r = await api('/api/pro/reboot', { method: 'POST', body: JSON.stringify({ keys: Array.from(selectedKeys) }) });
         notify(r.message);
       } catch (e) { notify(e.message, true); }
     }
